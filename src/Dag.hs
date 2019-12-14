@@ -1,6 +1,7 @@
 module Dag(
   Dag,
-  makeDag -- testing only
+  makeDag, -- testing only
+  makeDot
   ) where
 import Expr
 import Data.List(foldl')
@@ -8,7 +9,7 @@ import qualified Data.HashMap.Strict as HMap
 import qualified Data.IntMap.Strict as IntMap
 --import qualified Control.Monad.Trans.State.Strict as State
 
-data KnotValue = KVar String | KFun String 
+data KnotValue = KVar String | KFun String
   deriving (Eq, Show)
 
 data DagKnot = DagKnot KnotValue -- value of knot
@@ -16,6 +17,10 @@ data DagKnot = DagKnot KnotValue -- value of knot
                [Int]   -- sons
                [Int]   -- undirected edges
   deriving (Eq, Show)
+
+kvName :: KnotValue -> String
+kvName (KVar name) = name
+kvName (KFun name) = name
 
 --type intMap Map.Map
 type Dag = IntMap.IntMap DagKnot
@@ -25,15 +30,19 @@ type VarMap = HMap.HashMap String Int
 -- (nextNum, [sons], dag, varMap)
 type MakeCtx = (Int, [Int], Dag, VarMap)
 
---initMakeDag :: Expr -> Expr -> Dag
---initMakeDag 
+-- returns dag and number of root knot
+-- no undirected edges are added
+makeDag :: Expr -> Expr -> (Int, Dag)
+makeDag expr1 expr2 = (rootNum, dag)
+  where 
+    (_, [rootNum], dag, _) =
+      makeDagAux (Fun "/" [expr1, expr2]) 0 IntMap.empty HMap.empty
 
 -- ReturnValue:
 -- (nextNum, thisKnotNumber (must be a List with one element), Dag, VarMap)
-makeDag :: Expr -> Int -> Dag -> VarMap 
+makeDagAux :: Expr -> Int -> Dag -> VarMap 
   -> MakeCtx 
-
-makeDag (Var name) nexNum dag varMap = 
+makeDagAux (Var name) nexNum dag varMap = 
   case getKnot of
     Nothing -> (nexNum +1, [nexNum],
        IntMap.insert nexNum (DagKnot (KVar name) [] [] []) dag,
@@ -41,13 +50,14 @@ makeDag (Var name) nexNum dag varMap =
     Just knotNumber -> (nexNum, [knotNumber], dag, varMap)
   where
     getKnot = HMap.lookup name varMap
-makeDag (Fun name []) nexNum dag varMap =
+makeDagAux (Fun name []) nexNum dag varMap =
   (nexNum +1, [nexNum],
    IntMap.insert nexNum (DagKnot (KFun name) [] [] []) dag, varMap)
-makeDag (Fun name exprS) nexNum dag0 varMapIn =
+makeDagAux (Fun name exprS) nexNum dag0 varMapIn =
   (thisNum +1, [thisNum],
    IntMap.insert thisNum (DagKnot (KFun name) [] sonS []) dag2, varMap')
   where
+    -- call makeDagAux on Parameters
     (thisNum, sonS, dag1, varMap') =
       foldl' foldAux (nexNum, [], dag0, varMapIn) exprS
     -- update parentsInfo in sons
@@ -57,7 +67,7 @@ makeDag (Fun name exprS) nexNum dag0 varMapIn =
 
 foldAux :: MakeCtx -> Expr -> MakeCtx
 foldAux ctx@(nexNumIn, _, dagIn, varMapIn) expr =
-  aux ctx (makeDag expr nexNumIn dagIn varMapIn )
+  aux ctx (makeDagAux expr nexNumIn dagIn varMapIn )
   where
     -- Context is updated, sons is the only value kept with new son added
     -- sonlist of the second Parameter must contain exactly one Element
@@ -73,3 +83,26 @@ insertParent newPar (Just (DagKnot value par sons uni)) =
   Just (DagKnot value (newPar: par) sons uni)
 insertParent newPar Nothing =
   error $ "assert_failed: son not found from Parent: " ++ show newPar
+
+
+makeDot :: Dag -> Int -> String
+makeDot dag maxKnotNum =
+  strHead ++ (concat.map (makeDotKnot dag) $ [0..maxKnotNum]) ++ "}"
+  where
+    strHead = "digraph G {\n// if the value of the attribute \"ordering\" is\
+  \ \"in\", then the inedges of a\n// node must appear left-to-right in the\
+    \same order in which they are defined\n// in the input.\n node [ordering=\
+    \ \"out\"]\n node [shape=none, height=0.25, fixedsize=\"true\"]\n"
+
+makeDotKnot :: Dag -> Int -> String
+makeDotKnot dag knotNumber =
+  num ++ " [label=\"" ++ num ++ ":" ++ kvName knotName  ++ "\"]\n"  ++
+  (concat $ zipWith aux [0..] sonS) ++ "\n"
+  where
+    (DagKnot knotName _ sonS _) = (IntMap.!) dag knotNumber
+    num = show knotNumber
+    aux :: Int -> Int -> String
+    aux idx sonNum = num ++ " -> " ++ show sonNum ++
+      "[label=\"" ++ show idx ++ "\"]\n"
+
+
