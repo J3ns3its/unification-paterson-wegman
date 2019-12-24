@@ -1,7 +1,14 @@
 module Dag(
   Dag,
-  makeDag, -- testing only
-  makeDot
+  DagKnot,
+  KnotValue,
+  makeDag,
+  makeDot,
+  dkGetVal,
+  dkIsFun,
+  dkGetSon,
+  dkGetPar
+  
   ) where
 import Expr
 import Data.List(foldl')
@@ -12,15 +19,25 @@ import qualified Data.IntMap.Strict as IntMap
 data KnotValue = KVar String | KFun String
   deriving (Eq, Show)
 
-data DagKnot = DagKnot KnotValue -- value of knot
-               [Int]   -- parents
-               [Int]   -- sons
-               [Int]   -- undirected edges
+data DagKnot = DagKnot {dkGetVal :: KnotValue, -- value of knot
+               dkGetPar :: [Int],   -- parents
+               dkGetSon :: [Int] }  -- sons
   deriving (Eq, Show)
 
 kvName :: KnotValue -> String
 kvName (KVar name) = name
 kvName (KFun name) = name
+{-
+dkName :: DagKnot -> String
+dkName (DagKnot (KVar name) _ _) = name
+dkName (DagKnot (KFun name) _ _) = name
+-}
+dkIsFun :: DagKnot -> Bool
+dkIsFun (DagKnot (KFun _) _ _) = True
+dkIsFun _                      = False
+
+
+
 
 --type intMap Map.Map
 type Dag = IntMap.IntMap DagKnot
@@ -42,20 +59,22 @@ makeDag expr1 expr2 = (rootNum, dag)
 -- (nextNum, thisKnotNumber (must be a List with one element), Dag, VarMap)
 makeDagAux :: Expr -> Int -> Dag -> VarMap 
   -> MakeCtx 
-makeDagAux (Var name) nexNum dag varMap = 
+makeDagAux (Var name) nexNum dag varMap =
+  --  checks if var is already in dag
   case getKnot of
     Nothing -> (nexNum +1, [nexNum],
-       IntMap.insert nexNum (DagKnot (KVar name) [] [] []) dag,
+       IntMap.insert nexNum (DagKnot (KVar name) [] []) dag,
        HMap.insert name nexNum varMap)
+    -- old knot is shared, no new knot is created               
     Just knotNumber -> (nexNum, [knotNumber], dag, varMap)
   where
     getKnot = HMap.lookup name varMap
 makeDagAux (Fun name []) nexNum dag varMap =
   (nexNum +1, [nexNum],
-   IntMap.insert nexNum (DagKnot (KFun name) [] [] []) dag, varMap)
+   IntMap.insert nexNum (DagKnot (KFun name) [] []) dag, varMap)
 makeDagAux (Fun name exprS) nexNum dag0 varMapIn =
   (thisNum +1, [thisNum],
-   IntMap.insert thisNum (DagKnot (KFun name) [] sonS []) dag2, varMap')
+   IntMap.insert thisNum (DagKnot (KFun name) [] sonS) dag2, varMap')
   where
     -- call makeDagAux on Parameters
     (thisNum, sonS, dag1, varMap') =
@@ -79,12 +98,12 @@ foldAux ctx@(nexNumIn, _, dagIn, varMapIn) expr =
       ++ show thisNum
 
 insertParent :: Int -> Maybe DagKnot -> Maybe DagKnot
-insertParent newPar (Just (DagKnot value par sons uni)) =
-  Just (DagKnot value (newPar: par) sons uni)
+insertParent newPar (Just (DagKnot value par sons)) =
+  Just (DagKnot value (newPar: par) sons)
 insertParent newPar Nothing =
   error $ "assert_failed: son not found from Parent: " ++ show newPar
 
-
+-- genereates dot file contents to display dag
 makeDot :: Dag -> Int -> String
 makeDot dag maxKnotNum =
   strHead ++ (concat.map (makeDotKnot dag) $ [0..maxKnotNum]) ++ "}"
@@ -99,7 +118,7 @@ makeDotKnot dag knotNumber =
   num ++ " [label=\"" ++ num ++ ":" ++ kvName knotName  ++ "\"]\n"  ++
   (concat $ zipWith aux [0..] sonS) ++ "\n"
   where
-    (DagKnot knotName _ sonS _) = (IntMap.!) dag knotNumber
+    (DagKnot knotName _ sonS) = (IntMap.!) dag knotNumber
     num = show knotNumber
     aux :: Int -> Int -> String
     aux idx sonNum = num ++ " -> " ++ show sonNum ++
