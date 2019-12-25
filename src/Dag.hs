@@ -50,11 +50,15 @@ type MakeCtx = (Int, [Int], Dag, VarMap)
 -- returns dag and number of root knot
 -- no undirected edges are added
 makeDag :: Expr -> Expr -> (Int, Dag)
-makeDag expr1 expr2 = (rootNum, dag)
-  where 
+makeDag expr1 expr2 = (rootNum, delParent son1 . delParent son2 $ dag)
+  where
+    [son1, son2] = dkGetSon . (IntMap.!) dag $ rootNum
     (_, [rootNum], dag, _) =
       makeDagAux (Fun "/" [expr1, expr2]) 0 IntMap.empty HMap.empty
-
+    delParent :: Int -> Dag -> Dag
+    delParent knot dagIn =
+      IntMap.adjust (\(DagKnot kVal _ kSon) -> (DagKnot kVal [] kSon)) knot dagIn
+      
 -- ReturnValue:
 -- (nextNum, thisKnotNumber (must be a List with one element), Dag, VarMap)
 makeDagAux :: Expr -> Int -> Dag -> VarMap 

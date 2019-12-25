@@ -13,8 +13,8 @@ main = do
   let test_a = Fun "A" [Fun "B" [Var "v"], Fun "C" [Var "u", Var "v"]]
   let test_b = Fun "A" [Fun "B" [Var "w"], Fun "C" [Var "w", Fun "D" [Var "x", Var "y"]]]
   let test_c = Fun "D" [Var "x", Var "y"]
-  let dagOut@(intMax, dag) = makeDag test_c test_c
+  let dagOut@(intMax, dag) = makeDag test_a test_b
 --  mapM_ (putStrLn . show ) $ IntMap.toList dag
   
---  putStrLn $ makeDot dag intMax
-  putStrLn . show . map (second eqCls) . IntMap.toList . finishMain $ dagOut
+  putStrLn $ makeDot dag intMax
+--  putStrLn . show . map (second eqCls) . IntMap.toList . finishMain $ dagOut
