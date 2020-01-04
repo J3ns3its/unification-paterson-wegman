@@ -1,6 +1,7 @@
 module Finish (
   finishMain,
-  eqCls
+  eqCls,
+  ifAux1
   )where
 
 import Dag
@@ -44,7 +45,8 @@ setEqCls :: DagInfo -> Int -> Int -> (Bool, DagInfo)
 setEqCls dagInfo knot eqClsIn = 
   case (IntMap.!) dagInfo knot of
    (InfoData _ (Just cls)  _) ->
-     if cls == eqClsIn then (False, dagInfo)
+     if cls == eqClsIn
+     then (False, dagInfo)
      else error " todo exception"
    (InfoData fin Nothing edg) ->
      (True, IntMap.insert knot (InfoData fin (Just eqClsIn) edg) dagInfo)
@@ -63,8 +65,10 @@ setLink dagInfo0 (knot1, knot2) = aux knot2 knot1 . aux knot1 knot2 $ dagInfo0
 -- ****************************************************************************
 -- Boiler plate  
 -- ****************************************************************************
-finishMain :: (Int, Dag) ->  DagInfo 
-finishMain (rootIdx, dag) = 
+finishMain :: (Int, Dag) -> [(Int, Int)] 
+finishMain (rootIdx, dag) =
+  map (second (unMaybe . eqCls)) .
+  IntMap.toList .
   flip (foldl' (finish dag)) [0.. rootIdx -1] .
   foldl' (finish dag) dagInfo0 .
   filter (ifAux1 Dag.dkIsFun dag) $ [0.. rootIdx -1] 
@@ -99,7 +103,8 @@ finish dag dagInfo0 r =
         procSons :: DagInfo -> DagInfo
         procSons dagInfo2 =
           -- if s is a function, r must be a function
-          if ifAux1 dkIsFun dag s then 
+          if ifAux1 dkIsFun dag s
+          then 
             foldl' setLink dagInfo2 .
             uncurry zip .
             both (Dag.dkGetSon . (IntMap.!) dag) $ (s,r)
@@ -115,10 +120,8 @@ finish dag dagInfo0 r =
         homogenous = 
           if ifAux1 dkIsFun dag s && -- if s is Fun, a must be Fun
              ifAux2 (\x y -> Dag.dkGetVal x /= Dag.dkGetVal y) r s dag
-          then
-            error "assert_failed: exception no uni"
-          else
-            dagInfo1
+          then error "assert_failed: exception no uni"
+          else dagInfo1
      -- process links of s,  add r to eqCls and linked Knots to Stack 
     procLinks :: Int -> [Int] -> DagInfo -> ([Int], DagInfo)
     procLinks s stkSin dagInfo1 =
@@ -139,3 +142,7 @@ ifAux1 fun intmap knot = fun $(IntMap.!) intmap knot
 -- applies Function to two IntMap elements
 ifAux2 :: (x -> x -> Bool) -> Int -> Int -> IntMap.IntMap x -> Bool
 ifAux2 fun knot1 knot2 intmap = fun ((IntMap.!) intmap knot1) $ (IntMap.!) intmap knot2
+
+unMaybe :: Maybe Int -> Int
+unMaybe (Just num) = num
+unMaybe Nothing = error "encountered Maybe.Nothing"

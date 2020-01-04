@@ -1,7 +1,7 @@
 module Dag(
   Dag,
   DagKnot,
-  KnotValue,
+  KnotValue(..),
   makeDag,
   makeDot,
   dkGetVal,
@@ -61,8 +61,7 @@ makeDag expr1 expr2 = (rootNum, delParent son1 . delParent son2 $ dag)
       
 -- ReturnValue:
 -- (nextNum, thisKnotNumber (must be a List with one element), Dag, VarMap)
-makeDagAux :: Expr -> Int -> Dag -> VarMap 
-  -> MakeCtx 
+makeDagAux :: Expr -> Int -> Dag -> VarMap -> MakeCtx 
 makeDagAux (Var name) nexNum dag varMap =
   --  checks if var is already in dag
   case getKnot of
