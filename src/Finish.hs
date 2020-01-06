@@ -10,22 +10,19 @@ import Data.Tuple.Extra(both, second)
 import Data.List(foldl')
 import qualified Data.IntMap.Strict as IntMap
 
-
--- map from knotnumber to Equivalence Class
---type PtrMap = IntMap.IntMap Int
-
 
 -- ****************************************************************************
 -- Types
 -- ****************************************************************************
 type DagInfo = IntMap.IntMap InfoData
 
-data InfoData = InfoData {isFinished :: Bool,
-                          eqCls :: Maybe Int,
+data InfoData = InfoData {isFinished :: Bool,  
+                          eqCls :: Maybe Int,   -- equivalenzklasse
                           linkedKnots :: [Int]} -- unidirected edge
   deriving (Eq, Show)
 
-
+-- Initializes DagInfo of a certain size.
+-- Use of index operator depends on initialization here.
 dagInfoDefault :: Int -> DagInfo
 dagInfoDefault rootIdx =
   IntMap.fromList . zip [0.. rootIdx -1] . repeat $ (InfoData False Nothing [])
@@ -39,16 +36,17 @@ setFinished knot dagInfo = IntMap.adjust aux knot dagInfo
     aux :: InfoData -> InfoData
     aux (InfoData _ cls edg) = (InfoData True cls edg)
 
--- error if eqClass exists that is not knot itself,
--- Boolean in retValue marks if data has been updated
+-- Error if eqCls exists that is not knot itself,
+-- Boolean in retValue marks if data has been updated.
 setEqCls :: DagInfo -> Int -> Int -> (Bool, DagInfo)
 setEqCls dagInfo knot eqClsIn = 
   case (IntMap.!) dagInfo knot of
    (InfoData _ (Just cls)  _) ->
      if cls == eqClsIn
      then (False, dagInfo)
-     else error " todo exception"
+     else error "exception: no unificator"
    (InfoData fin Nothing edg) ->
+     -- new eqCls is added for knot
      (True, IntMap.insert knot (InfoData fin (Just eqClsIn) edg) dagInfo)
 
 -- creates undirected edges in both knots between each other
@@ -56,6 +54,7 @@ setEqCls dagInfo knot eqClsIn =
 setLink :: DagInfo -> (Int, Int) -> DagInfo
 setLink dagInfo0 (knot1, knot2) = aux knot2 knot1 . aux knot1 knot2 $ dagInfo0
   where
+    -- adds edge in knot 1 to knot 2
     aux :: Int -> Int -> DagInfo -> DagInfo
     aux knt1 knt2 dagInfo1 =
       (IntMap.adjust) (\(InfoData fin eq link) ->
@@ -68,14 +67,16 @@ setLink dagInfo0 (knot1, knot2) = aux knot2 knot1 . aux knot1 knot2 $ dagInfo0
 finishMain :: (Int, Dag) -> [(Int, Int)] 
 finishMain (rootIdx, dag) =
   map (second (unMaybe . eqCls)) .
-  IntMap.toList .
-  flip (foldl' (finish dag)) [0.. rootIdx -1] .
-  foldl' (finish dag) dagInfo0 .
-  filter (ifAux1 Dag.dkIsFun dag) $ [0.. rootIdx -1] 
+  IntMap.toList .  
+  flip (foldl' (finish dag)) [0.. rootIdx -1] . -- call Finish for all knots
+  foldl' (finish dag) dagInfo0 .  -- call finish for Func Knots
+  filter (ifAux1 Dag.dkIsFun dag) $ [0.. rootIdx -1] -- get all Func Knot
   where
+    -- Creates undirected edge between the two roots
     dagInfo0 :: DagInfo
     dagInfo0 = flip setLink (lft, rgt) . dagInfoDefault $ rootIdx
-    [lft, rgt] = Dag.dkGetSon . (IntMap.!) dag $ rootIdx
+    -- lft, rgt are the roots of the two expr trees
+    [lft, rgt] = Dag.dkGetSon . (IntMap.!) dag $ rootIdx 
       
 
 finish :: Dag -> DagInfo -> Int -> DagInfo
@@ -122,7 +123,7 @@ finish dag dagInfo0 r =
              ifAux2 (\x y -> Dag.dkGetVal x /= Dag.dkGetVal y) r s dag
           then error "assert_failed: exception no uni"
           else dagInfo1
-     -- process links of s,  add r to eqCls and linked Knots to Stack 
+     -- process links of s, add r to eqCls and linked Knots to Stack 
     procLinks :: Int -> [Int] -> DagInfo -> ([Int], DagInfo)
     procLinks s stkSin dagInfo1 =
       foldl' aux (stkSin, dagInfo1) . linkedKnots $ (IntMap.!) dagInfo1 s
@@ -142,6 +143,7 @@ ifAux1 fun intmap knot = fun $(IntMap.!) intmap knot
 -- applies Function to two IntMap elements
 ifAux2 :: (x -> x -> Bool) -> Int -> Int -> IntMap.IntMap x -> Bool
 ifAux2 fun knot1 knot2 intmap = fun ((IntMap.!) intmap knot1) $ (IntMap.!) intmap knot2
+
 
 unMaybe :: Maybe Int -> Int
 unMaybe (Just num) = num

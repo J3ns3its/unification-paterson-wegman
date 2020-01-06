@@ -1,10 +1,14 @@
+{-# LANGUAGE DeriveGeneric #-} -- required for instance NFData RExpr
 module Expr(
   Expr(..)
   ) where
 
+import GHC.Generics (Generic)  -- required for deriving NFData
+import Control.DeepSeq
+
 data Expr = Var String | Fun String [Expr]
-  deriving (Eq
-           )
+  deriving (Eq, Generic)
+instance NFData Expr
 
 instance Show Expr where
   show (Var str) =

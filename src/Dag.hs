@@ -1,3 +1,4 @@
+{-# LANGUAGE DeriveGeneric #-} -- required for instance NFData RExpr
 module Dag(
   Dag,
   DagKnot,
@@ -10,6 +11,10 @@ module Dag(
   dkGetPar
   
   ) where
+
+import GHC.Generics (Generic)  -- required for deriving NFData
+import Control.DeepSeq
+
 import Expr
 import Data.List(foldl')
 import qualified Data.HashMap.Strict as HMap
@@ -17,29 +22,24 @@ import qualified Data.IntMap.Strict as IntMap
 --import qualified Control.Monad.Trans.State.Strict as State
 
 data KnotValue = KVar String | KFun String
-  deriving (Eq, Show)
+  deriving (Eq, Show, Generic)
+instance NFData KnotValue
 
 data DagKnot = DagKnot {dkGetVal :: KnotValue, -- value of knot
                dkGetPar :: [Int],   -- parents
                dkGetSon :: [Int] }  -- sons
-  deriving (Eq, Show)
+  deriving (Eq, Show, Generic)
+instance NFData DagKnot
 
 kvName :: KnotValue -> String
 kvName (KVar name) = name
 kvName (KFun name) = name
-{-
-dkName :: DagKnot -> String
-dkName (DagKnot (KVar name) _ _) = name
-dkName (DagKnot (KFun name) _ _) = name
--}
+
 dkIsFun :: DagKnot -> Bool
 dkIsFun (DagKnot (KFun _) _ _) = True
 dkIsFun _                      = False
 
 
-
-
---type intMap Map.Map
 type Dag = IntMap.IntMap DagKnot
 
 type VarMap = HMap.HashMap String Int
@@ -47,13 +47,15 @@ type VarMap = HMap.HashMap String Int
 -- (nextNum, [sons], dag, varMap)
 type MakeCtx = (Int, [Int], Dag, VarMap)
 
--- returns dag and number of root knot
--- no undirected edges are added
+-- Returns reduced dag and number of root knot.
+-- No undirected edges are added.
 makeDag :: Expr -> Expr -> (Int, Dag)
+-- parentpointer to the rootknot is deleted in the finished dag
 makeDag expr1 expr2 = (rootNum, delParent son1 . delParent son2 $ dag)
   where
     [son1, son2] = dkGetSon . (IntMap.!) dag $ rootNum
     (_, [rootNum], dag, _) =
+      -- rootknot is added, allows easier traversation of the two expr
       makeDagAux (Fun "/" [expr1, expr2]) 0 IntMap.empty HMap.empty
     delParent :: Int -> Dag -> Dag
     delParent knot dagIn =
@@ -79,7 +81,7 @@ makeDagAux (Fun name exprS) nexNum dag0 varMapIn =
   (thisNum +1, [thisNum],
    IntMap.insert thisNum (DagKnot (KFun name) [] sonS) dag2, varMap')
   where
-    -- call makeDagAux on Parameters
+    -- call makeDagAux on Parameters via foldAux
     (thisNum, sonS, dag1, varMap') =
       foldl' foldAux (nexNum, [], dag0, varMapIn) exprS
     -- update parentsInfo in sons
@@ -87,6 +89,7 @@ makeDagAux (Fun name exprS) nexNum dag0 varMapIn =
 
 
 
+-- calls makeDagAux for expr, sonList is updated with its knotidx 
 foldAux :: MakeCtx -> Expr -> MakeCtx
 foldAux ctx@(nexNumIn, _, dagIn, varMapIn) expr =
   aux ctx (makeDagAux expr nexNumIn dagIn varMapIn )
