@@ -9,11 +9,14 @@ import Control.DeepSeq
 import Criterion.Main
 import Data.Tuple.Extra(second)
 import Control.Monad
+import Data.Either.Combinators
 import qualified Data.IntMap.Strict as IntMap -- testing only
 import qualified Data.HashMap.Strict as HMap  -- testing only
 
 main :: IO()
-main = defaultMain [
+main = do
+  {-
+  defaultMain [
   bgroupAux "makedag" dagInfoT nList,
   bgroupAux "ordered subs" ordSubs nList,
   bgroupAux "unordered subs" unordSubs nList
@@ -23,12 +26,16 @@ main = defaultMain [
     dagInfoT = uncurry makeDag . getTestCaseN 0
     ordSubs = finishMain . dagInfoT
     unordSubs = (\n -> postProc (snd $ dagInfoT n) . ordSubs $ n)
-    nList = [10,20,30,40,50]
-    
+    nList = [12,25,50,100,200]
+    -}
 --  mapM_ (putStrLn . show ) $ IntMap.toList dag
-  
+--  let (intMax, dag) = makeDag $ getTestCaseN 0 2
 --  putStrLn $ makeDot dag intMax
---  putStrLn . show $ runPW $ getTestCase 0
+
+  putStrLn $ show  $ runPW $ getTestCase 2
+--  putStrLn $ show  $ finishMain . makeDag $ getTestCaseN 0 2  
+  
+
 
 -- creates benchmark
 -- the function is applied to testCases the size of different n
@@ -42,12 +49,16 @@ bgroupAux name fun nList =
 
   
 --  computes subsitutions for a pair of Expressions
-runPW :: (Expr, Expr) -> [(Expr, Expr)]
-runPW task =
-  if checkResult task subs
-  then subs
-  else error "exception: result is no unification"
+runPW :: (Expr, Expr) -> Either String [(Expr, Expr)]
+runPW task = either Left doCheck $ subs
   where   
-    dagInfoT = uncurry makeDag task
-    subs = postProc (snd dagInfoT) . finishMain $ dagInfoT
+    dagInfoT = makeDag task
+    subs = mapRight (postProc (snd dagInfoT)) . finishMain $ dagInfoT
+    doCheck s = if checkResult task s then Right s else Left $ "Solution Check failed. Computed result: " ++ show s
 
+runMaybePW :: (Expr, Expr) -> Maybe [(Expr, Expr)]
+runMaybePW task = either (\_ -> Nothing) doCheck $ subs
+  where   
+    dagInfoT =  makeDag task
+    subs = mapRight (postProc (snd dagInfoT)) . finishMain $ dagInfoT
+    doCheck s = if checkResult task s then Just s else Nothing

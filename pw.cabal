@@ -23,6 +23,6 @@ executable pw
   -- -threaded -rtsopts -with-rtsopts=-N 
   build-depends:       base, filepath
                      , unordered-containers, containers, hashable, transformers,
-                       extra, ilist, criterion, deepseq
+                       extra, ilist, criterion, deepseq, either
   other-modules:       Expr, Dag, Finish, PostProc
   default-language:    Haskell2010

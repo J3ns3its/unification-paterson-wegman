@@ -49,9 +49,9 @@ type MakeCtx = (Int, [Int], Dag, VarMap)
 
 -- Returns reduced dag and number of root knot.
 -- No undirected edges are added.
-makeDag :: Expr -> Expr -> (Int, Dag)
+makeDag :: (Expr, Expr) -> (Int, Dag)
 -- parentpointer to the rootknot is deleted in the finished dag
-makeDag expr1 expr2 = (rootNum, delParent son1 . delParent son2 $ dag)
+makeDag (expr1, expr2) = (rootNum, delParent son1 . delParent son2 $ dag)
   where
     [son1, son2] = dkGetSon . (IntMap.!) dag $ rootNum
     (_, [rootNum], dag, _) =
