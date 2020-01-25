@@ -8,6 +8,7 @@ import Expr
 import Finish
 
 import qualified Data.IntMap.Strict as IntMap
+import qualified Data.HashMap.Strict as HMap
 import Data.Tuple.Extra(both, second)
 import Data.List(foldl')
 
@@ -21,7 +22,7 @@ postProc dag eqClsS = foldl' fun exprS [0.. (length exprS -1)]
 eqClsToExpr :: [(Int, Int)] -> Dag -> [(Expr, Expr)]
 eqClsToExpr eqClsS dag = map (both getExpr) valList
   where
-    valList = filter (not . ifAux1 Dag.dkIsFun dag . fst) eqClsS
+    valList = filter (not . Dag.dkIsFun . (IntMap.!) dag . fst) eqClsS
     getExpr :: Int -> Expr
     getExpr knot = 
       case  dkGetVal curKnot of
@@ -51,3 +52,8 @@ fun exprS idx = map (second $ replaceExpr curExp) exprS
 checkResult :: (Expr, Expr) -> [(Expr, Expr)] -> Bool
 checkResult (expr1,expr2) subS =
   foldl' (flip replaceExpr) expr1 subS == foldl' (flip replaceExpr) expr2 subS
+
+--data Com = HMap.HashMap String Bool
+
+--S :: [(Int, Int)] -> Dag -> Com -> 
+

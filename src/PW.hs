@@ -29,11 +29,12 @@ main = do
     nList = [12,25,50,100,200]
     -}
 --  mapM_ (putStrLn . show ) $ IntMap.toList dag
---  let (intMax, dag) = makeDag $ getTestCaseN 0 2
+--  let (intMax, dag) = makeDag $ getTestCase 3
 --  putStrLn $ makeDot dag intMax
 
   putStrLn $ show  $ runPW $ getTestCase 2
---  putStrLn $ show  $ finishMain . makeDag $ getTestCaseN 0 2  
+  putStrLn $ show  $ runPW $ getTestCase 3
+   
   
 
 
@@ -62,3 +63,4 @@ runMaybePW task = either (\_ -> Nothing) doCheck $ subs
     dagInfoT =  makeDag task
     subs = mapRight (postProc (snd dagInfoT)) . finishMain $ dagInfoT
     doCheck s = if checkResult task s then Just s else Nothing
+

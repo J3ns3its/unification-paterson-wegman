@@ -29,6 +29,12 @@ getTestCase caseNum =
     2 -> (Fun "F" [Var "x"],
           Fun "F"
            [Fun "F" [Var "x"]])
+          -- own example
+    3 -> (Var "x",
+          Fun "F" [Var "x"])
+    4 -> (Fun "F"
+           [Fun "F" [Var "x"]],
+          Fun "F" [Var "x"])         
     _ -> error "exception: no such testcase exists."
 
 -- testcase is created with the complexity n

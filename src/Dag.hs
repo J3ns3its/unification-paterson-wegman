@@ -59,7 +59,7 @@ makeDag (expr1, expr2) = (rootNum, delParent son1 . delParent son2 $ dag)
       makeDagAux (Fun "/" [expr1, expr2]) 0 IntMap.empty HMap.empty
     delParent :: Int -> Dag -> Dag
     delParent knot dagIn =
-      IntMap.adjust (\(DagKnot kVal _ kSon) -> (DagKnot kVal [] kSon)) knot dagIn
+      IntMap.adjust (\(DagKnot kVal kPar kSon) -> (DagKnot kVal (tail kPar) kSon)) knot dagIn
       
 -- ReturnValue:
 -- (nextNum, thisKnotNumber (must be a List with one element), Dag, VarMap)
