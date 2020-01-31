@@ -8,8 +8,8 @@ module Dag(
   dkGetVal,
   dkIsFun,
   dkGetSon,
-  dkGetPar
-  
+  dkGetPar,
+  kvName
   ) where
 
 import GHC.Generics (Generic)  -- required for deriving NFData

@@ -6,11 +6,13 @@ module Expr(
 import GHC.Generics (Generic)  -- required for deriving NFData
 import Control.DeepSeq
 
-data Expr = Var String | Fun String [Expr]
+data Expr = Var String | Fun String [Expr] | FuncRef Int
   deriving (Eq, Generic)
 instance NFData Expr
 
+
 instance Show Expr where
+  show (FuncRef num) = show num
   show (Var str) =
     str
   show (Fun str exprS) = str ++ "(" ++ aux exprS ++ ")"

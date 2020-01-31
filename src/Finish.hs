@@ -66,6 +66,7 @@ setLink dagInfo0 (knot1, knot2) = aux knot2 knot1 . aux knot1 knot2 $ dagInfo0
 finishMain :: (Int, Dag) -> Either String [(Int, Int)] 
 finishMain (rootIdx, dag) =
   mapRight (map (second (fromJust . eqCls))) .
+  mapRight (filter (\(i,_) -> not . dkIsFun . (IntMap.!) dag $ i)) .
   mapRight IntMap.toList .
   -- call Finish for all knots
   either Left (flip (foldM (finish dag)) [0.. rootIdx -1]) . 
