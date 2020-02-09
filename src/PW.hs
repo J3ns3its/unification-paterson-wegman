@@ -3,10 +3,11 @@ import Dag
 import Finish
 import PostProc
 import TestCases
+import Unify
+
 import GHC.Generics (Generic)  -- required for deriving NFData
 import Control.DeepSeq
 import System.Environment (getArgs)
-
 import Criterion.Main
 import Data.Tuple.Extra(second)
 import Control.Monad
@@ -26,7 +27,8 @@ main = do
 --  let (intMax, dag) = makeDag $ getTestCaseN 0 4
 --  putStrLn $ makeDot dag intMax
 
-    ["dbg"] -> putStrLn $ show $ mapRight IntMap.toList $ runPWRef $ getTestCaseN 0 4
+    ["dbg"] -> putStrLn $ show $ getChilds $ testUTErm
+      -- putStrLn $ show $ mapRight IntMap.toList $ runPWRef $ getTestCaseN 0 4
 {-
     _ ->  defaultMain [
             bgroupAux "makedag" dagInfoT nList,

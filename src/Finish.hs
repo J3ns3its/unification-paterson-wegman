@@ -43,7 +43,7 @@ setEqCls' :: DagInfo -> Int -> Int -> Either String DagInfo
 setEqCls' dagInfo knot eqClsIn = 
   case (IntMap.!) dagInfo knot of
    (InfoData _ (Just _)  _) ->
-     Left "no unificator: Pointer is not Null."
+     Left "setEqCls': no unificator: Pointer is not Null."
    (InfoData fin Nothing edg) ->
      -- new eqCls is added for knot
      Right $ IntMap.insert knot (InfoData fin (Just eqClsIn) edg) dagInfo
