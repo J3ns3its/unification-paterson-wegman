@@ -1,6 +1,6 @@
 module PostProc(
-  postProc,
-  checkResult,
+  --postProc,
+  --checkResult,
   makeRefMapInit,
   RefMap
 )where
@@ -22,7 +22,9 @@ makeRefMapInit dag ordSubS = makeRefMap dag (map fst ordSubS) $ IntMap.fromList 
     
 
 makeRefMap :: Dag -> [Int] -> IntMap.IntMap Int -> RefMap
-makeRefMap dag varS ordSubs = foldl' addRef IntMap.empty varS
+makeRefMap dag varS ordSubs = undefined
+{-
+  foldl' addRef IntMap.empty varS
   where
     -- adds knot to RefMap, recursive Calls for Knots in Substitution
     addRef :: RefMap -> Int -> RefMap
@@ -108,3 +110,4 @@ checkResult (expr1,expr2) subS =
 
 -- pps :: [(Int, Int)] -> Dag -> Com -> [(Expr, Expr)]
 
+-}

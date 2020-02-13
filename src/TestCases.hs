@@ -1,8 +1,10 @@
 module TestCases (
   getTestCase,
-  getTestCaseN) where
+  getTestCaseN,
+  getTestCaseI) where
 
 import Expr
+import IUnify
 
 -- ****************************************************************************
 -- Test
@@ -106,4 +108,25 @@ getTestCaseN tstNr n = case tstNr of
       | i == 1 = (Fun "G" childs)
       | otherwise = (Fun "G" [ funcGN (i-1) childs ])
 
+
 -- ****************************************************************************
+
+getTestCaseI :: Int -> (IExpr, IExpr)
+getTestCaseI no = case no of
+  --  5 Var, 7 fun
+  -- Working Example from Paterson Wegmann, 1976
+  --  0 ->8(3, 4) 
+  --  1 ->8(3, 4)
+  --  2 ->8(3, 4)
+  --  3 ->3
+  --  4 ->4
+  --  9  -> D
+  --  10 -> C
+  --  5  -> B
+  --  11 -> A
+  0 -> ( (IFunc 11 [IFunc 5 [IVar 1], IFunc 10 [IVar 0, IVar 1]]),
+         (IFunc 11 [IFunc 5 [IVar 2],
+                    IFunc 10 [IVar 2, IFunc 9 [IVar 3, IVar 4]]]) )
+  _ -> getTestCaseI 0
+
+ 

@@ -4,6 +4,7 @@ import Finish
 import PostProc
 import TestCases
 import Unify
+import IUnify
 
 import GHC.Generics (Generic)  -- required for deriving NFData
 import Control.DeepSeq
@@ -27,7 +28,7 @@ main = do
 --  let (intMax, dag) = makeDag $ getTestCaseN 0 4
 --  putStrLn $ makeDot dag intMax
 
-    ["dbg"] -> putStrLn $ show $ getChilds $ testUTErm
+    ["dbg"] -> putStrLn $ show $ finishMain 5 $ makeDag (getTestCaseI 0) 5 7
       -- putStrLn $ show $ mapRight IntMap.toList $ runPWRef $ getTestCaseN 0 4
 {-
     _ ->  defaultMain [
@@ -80,6 +81,7 @@ doTestEx = undefined
 
 -- ****************************************************************************
 --  computes subsitutions for a pair of Expressions
+{-
 runPW :: (Expr, Expr) -> Either String [(Expr, Expr)]
 runPW task = either Left doCheck $ subs
   where   
@@ -100,4 +102,4 @@ runPWRef task = subs
   where   
     dagInfoT = makeDag task
     subs = mapRight (makeRefMapInit (snd dagInfoT)) . finishMain $ dagInfoT
- 
+ -}

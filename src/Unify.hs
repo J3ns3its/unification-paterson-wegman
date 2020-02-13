@@ -2,8 +2,6 @@
 {-# LANGUAGE TypeSynonymInstances, FlexibleInstances #-} -- enable String as argument to instance Unifiable.. String.
 module Unify where
 
-
-
 import qualified Data.Hashable as Hash
 import GHC.Generics (Generic1) -- to make instance Foldable.. for MyFun
 
