@@ -1,6 +1,8 @@
 {-# LANGUAGE MultiParamTypeClasses, DeriveFunctor, DeriveFoldable, DeriveTraversable, DeriveGeneric #-}
 {-# LANGUAGE TypeSynonymInstances, FlexibleInstances #-} -- enable String as argument to instance Unifiable.. String.
-module Unify where
+module Unify(
+  XExpr(..)
+)where
 
 import qualified Data.Hashable as Hash
 import GHC.Generics (Generic1) -- to make instance Foldable.. for MyFun
@@ -14,8 +16,8 @@ data NonOrdSub t s v = NonOrdSub [(v, UTerm t s v)]
 data SharedSub s v = SharedSub ([(v, XExpr s v)], [(Int, XExpr s v)])
 
 -- References shared Substitution
-data XExpr s v = XVar v | XRef Int | XFun s [XExpr s v]
-
+data XExpr s v = XVar v | XRef Int | XFunc s [XExpr s v]
+  deriving (Eq, Show)
  
 data UTerm t s v 
     = UVar !v

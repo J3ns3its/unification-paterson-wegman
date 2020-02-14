@@ -14,6 +14,7 @@ import Control.DeepSeq
 import Data.List(foldl')
   --import qualified Control.Monad.Trans.State.Strict as State
 
+import Control.Conditional                   as CC
 import Control.Monad
 import Control.Monad.ST                      as ST
 import qualified Data.Vector                 as VB
@@ -33,7 +34,7 @@ type ParMap = VB.Vector [Int]
 -- indices 0 to nVar-1 are not used, Variables dont have children or values
 type TermMap = VB.Vector XTerm
 
--- (nextNum, [sons], dag, varMap)
+-- (nextNum, [sons])
 type MakeCtx = (Int, [Int])
 
 
@@ -49,11 +50,8 @@ getParentNodes termMap nVar nTerm = ST.runST $ do
   where
     -- aux :: forall s . VBM.MVector s [Int] -> Int -> RExpr -> ST.ST s ()
     aux pNodes idx (XTerm _ childS) =
-      if idx == nTerm -- rootknot parent info isnt applied
-      then return ()
-      else do
-        mapM_ (VBM.modify pNodes (idx+nVar:)) childS
-        return ()            
+      CC.when (idx /= nTerm) $ mapM_ (VBM.modify pNodes (idx+nVar:)) childS
+
 
 -- Returns reduced dag and number of root knot.
 -- No undirected edges are added.

@@ -1,65 +1,86 @@
+{-# LANGUAGE RankNTypes #-}
+{-# LANGUAGE CPP #-}
 module PostProc(
   --postProc,
   --checkResult,
-  makeRefMapInit,
+  makeRefMap,
   RefMap
 )where
 
 import Dag
 import Expr
 import Finish
-import Debug.Trace
+import Unify
+import IUnify
 
+import Debug.Trace
 import qualified Data.IntMap.Strict as IntMap
 import qualified Data.HashMap.Strict as HMap
 import Data.Tuple.Extra(both, first, second)
 import Data.List(foldl')
 
-type RefMap = IntMap.IntMap Expr
+import Control.Monad
+import Control.Monad.ST                      as ST
+import qualified Data.Vector                 as VB
+import qualified Data.Vector.Mutable         as VBM
+import qualified Data.Vector.Unboxed         as V
+import qualified Data.Vector.Unboxed.Mutable as VM
 
-makeRefMapInit :: Dag -> [(Int, Int)] -> RefMap
-makeRefMapInit dag ordSubS = makeRefMap dag (map fst ordSubS) $ IntMap.fromList ordSubS
-    
+type RefMap = VB.Vector (XExpr Int Int)
 
-makeRefMap :: Dag -> [Int] -> IntMap.IntMap Int -> RefMap
-makeRefMap dag varS ordSubs = undefined
-{-
-  foldl' addRef IntMap.empty varS
+
+
+-- ****************************************************************************
+
+makeRefMap :: Int -> Int -> Dag -> VarMap -> RefMap
+makeRefMap nVar nTerm dag@(Dag (termMap, parMap)) varMap = ST.runST $ do
+  refMap <- VBM.replicate (nVar + nTerm) (XRef (-1))
+  VB.imapM_ (addRef refMap) varMap
+  refMapF <- VB.unsafeFreeze refMap
+  return refMapF
   where
+    idxTermMap :: Int -> XTerm
+    idxTermMap idx = (VB.!) termMap $ idx - nVar
     -- adds knot to RefMap, recursive Calls for Knots in Substitution
-    addRef :: RefMap -> Int -> RefMap
-    addRef refMap0 knotNum =
-      if IntMap.member knotNum refMap0 -- check if alredy in RefMap
-      then refMap0 -- no op     
-      else case dkGetVal dagKnot of
-        (KVar name) ->
-          if ordSubNum == knotNum -- Var is substituted by itself
-          then IntMap.insert knotNum (Var name) refMap0
-          else case dkGetVal . (IntMap.!) dag $ ordSubNum of
-            (KVar _) ->
-              -- computes Value of ordSubNum before adding reference to that value
-              IntMap.insert knotNum ((IntMap.!) refMap1 ordSubNum) refMap1
-            -- Adds reference from Var to Func, then calls addref for Func.
-            (KFun _) ->
-              addRef (IntMap.insert knotNum (FuncRef ordSubNum) refMap0) ordSubNum
-            where
-              refMap1 = addRef refMap0 ordSubNum              
-        (KFun name) ->   
-            -- calls addReff for sons of Fun before adding reference for Fun
-            IntMap.insert knotNum (Fun name refSons) refMap1
-            where
-              knotSons = dkGetSon dagKnot
-              -- Expr List of Parameter of the current Function Knot
-              refSons = map ((IntMap.!) refMap1) knotSons
-              refMap1 = foldl' addRef refMap0 knotSons
-      where
-        ordSubNum = (IntMap.!) ordSubs knotNum
-        dagKnot = (IntMap.!) dag knotNum 
+    addRef :: forall s . VBM.MVector s (XExpr Int Int) -> Int -> (Maybe Int) -> ST s ()
+    addRef _ idx Nothing = error $ "no eq Class for idx: " ++ show idx
+    addRef refMapIn idx (Just eqCls) = do
+      -- check if alredy in RefMap
+      isInit <- VBM.read refMapIn idx 
+      if isInit /= (XRef (-1))
+        then return ()
+        else
+        case eqCls < nVar of -- Var is substituted by itself
+          True ->
+            if eqCls == idx
+            then do VBM.write refMapIn idx (XVar idx)
+                    return ()
+            -- computes Value of ordSubNum before adding reference to that value
+            else do addRefAux refMapIn eqCls 
+                    VBM.write refMapIn idx =<< VBM.read refMapIn eqCls
+                    return ()
+          -- Adds reference from Var to Func, then calls addref for Func.                  
+          False -> do VBM.write refMapIn idx (XRef eqCls)
+                      addRefAux refMapIn eqCls
+                      return ()
+    addRefAux :: forall s . VBM.MVector s (XExpr Int Int) -> Int -> ST s()
+    addRefAux refMapIn idx = do
+      case idx < nVar of
+        True -> do addRef refMapIn idx $ (VB.!) varMap idx
+                   return ()
+        False -> do
+          let (XTerm name sonS) = idxTermMap idx
+          -- calls addReff for sons of Fun before adding reference for Fun
+          mapM_ (addRefAux refMapIn) sonS
+          sonRefS <- mapM (VBM.read refMapIn) sonS
+          VBM.write refMapIn idx (XFunc name sonRefS) 
+          return ()
+
         
 
 
 
-
+{-
 toExpr :: Dag -> Int -> Expr
 toExpr dag knot = 
   case  dkGetVal curKnot of

@@ -1,7 +1,8 @@
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE CPP #-}
 module Finish (
-  finishMain
+  finishMain,
+  VarMap
   )where
 
 import Debug.Trace
@@ -48,21 +49,22 @@ type OrdVar = [Int]
 -- ****************************************************************************
 
 finishMain :: Int -> Dag -> (OrdVar, VarMap)
-finishMain nVar dag@(Dag (termMap, parMap)) = ST.runST $ do
+finishMain nVar dag@(Dag (termMap, _)) = ST.runST $ do
   -- Initiate Infodata Mutable Vectors
-  varMap  <- VBM.replicate (lenTM-1) Nothing
-  finMap  <- VBM.replicate (lenTM-1) False
-  linkMap <- VBM.replicate (lenTM-1) []
+  varMap  <- VBM.replicate (lenTM) Nothing
+  finMap  <- VBM.replicate (lenTM) False
+  linkMap <- VBM.replicate (lenTM) []
   -- lft, rgt are the roots of the two expr trees
-  let [lft, rgt] = termGetSon . (VB.!) termMap $ lenTM -1 -nVar
+  let [lft, rgt] = termGetSon . (VB.!) termMap $ lenTM -nVar
   setLink linkMap (lft, rgt) -- Creates undirected edge between the two roots
   -- call finish first for Func Knots expcept dummy root knot
-  ordVar <- foldM (finish (varMap, finMap, linkMap) nVar dag) [] $
-            reverse [0..(lenTM-2)]  
-  varMapF <- VB.unsafeFreeze varMap
+  
+  ordVar <- foldM (finish (varMap, finMap, linkMap) nVar dag) [] [(lenTM-1),(lenTM-2)..0]
+  
+  varMapF <- VB.unsafeFreeze $ VBM.take nVar varMap
   return (ordVar, varMapF)
   where
-    lenTM = nVar + VB.length termMap
+    lenTM = nVar + VB.length termMap - 1
       
 
 finish :: forall s . (VBM.MVector s (Maybe Int), VBM.MVector s Bool,

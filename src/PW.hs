@@ -6,6 +6,7 @@ import TestCases
 import Unify
 import IUnify
 
+import qualified Data.Vector                 as VB
 import GHC.Generics (Generic)  -- required for deriving NFData
 import Control.DeepSeq
 import System.Environment (getArgs)
@@ -27,8 +28,10 @@ main = do
 --  mapM_ (putStrLn . show ) $ IntMap.toList dag
 --  let (intMax, dag) = makeDag $ getTestCaseN 0 4
 --  putStrLn $ makeDot dag intMax
-
-    ["dbg"] -> putStrLn $ show $ finishMain 5 $ makeDag (getTestCaseI 0) 5 7
+    
+    ["dbg"] -> do
+      let dag = (makeDag (getTestCaseI 0) 5 7)
+      putStrLn . show . VB.toList . makeRefMap 5 7 dag . snd . finishMain 5 $ dag
       -- putStrLn $ show $ mapRight IntMap.toList $ runPWRef $ getTestCaseN 0 4
 {-
     _ ->  defaultMain [
