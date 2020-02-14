@@ -33,6 +33,9 @@ type ParMap = VB.Vector [Int]
 -- indices 0 to nVar-1 are not used, Variables dont have children or values
 type TermMap = VB.Vector XTerm
 
+-- (nextNum, [sons], dag, varMap)
+type MakeCtx = (Int, [Int])
+
 
 -- ****************************************************************************
 
@@ -46,46 +49,38 @@ getParentNodes termMap nVar nTerm = ST.runST $ do
   where
     -- aux :: forall s . VBM.MVector s [Int] -> Int -> RExpr -> ST.ST s ()
     aux pNodes idx (XTerm _ childS) =
-      -- var are ignored as they dont have children
-      -- rootknot parent info isnt applied
-      if idx < nVar || idx == (nVar + nTerm) 
+      if idx == nTerm -- rootknot parent info isnt applied
       then return ()
       else do
-        mapM_ (VBM.modify pNodes (idx:)) childS
-        return ()
-            
--- (nextNum, [sons], dag, varMap)
-type MakeCtx = (Int, [Int])
+        mapM_ (VBM.modify pNodes (idx+nVar:)) childS
+        return ()            
 
 -- Returns reduced dag and number of root knot.
 -- No undirected edges are added.
 makeDag :: (IExpr, IExpr) -> Int -> Int -> Dag
 -- parentpointer to the rootknot is deleted in the finished dag
 makeDag (exprA, exprB) nVar nTerm = ST.runST $ do
-  termMap <- VBM.replicate lenTM (XTerm (-1) [])
+  termMap <- VBM.replicate (nTerm+1) (XTerm (-1) [])
    -- rootknot is added, allows easier traversation of the two expr
-  (maxNum, _) <- makeDagAux termMap (nVar, []) (IFunc (nVar + nTerm) [exprA, exprB])
-  let x = if maxNum == lenTM    then undefined    else error ("termMap should be length: " ++ show lenTM ++ " but ist length: " ++ show maxNum)
+  (maxNum, _) <- makeDagAux nVar termMap (nVar, []) (IFunc (nVar + nTerm) [exprA, exprB])
   termMapF <- VB.unsafeFreeze termMap
   let pNodes = getParentNodes termMapF nVar nTerm
   return $ Dag (termMapF,pNodes)
-  where 
-    lenTM = nVar + nTerm + 1
 
 -- input: IExpr (next free Fun number,
 -- sibling list containing knots which have the same parent as this IExpr, termMap)
 -- ReturnValue:
--- (nextNum, thisKnotNumber (must be a List with one element), termMap)
-makeDagAux :: forall s . VBM.MVector s XTerm -> MakeCtx -> IExpr -> ST s MakeCtx 
-makeDagAux _ (nexNum, siblings) (IVar varNum) =
+-- (nextNum, thisKnotNumber (must be a List with one element))
+makeDagAux :: forall s . Int -> VBM.MVector s XTerm -> MakeCtx -> IExpr -> ST s MakeCtx 
+makeDagAux _ _ (nexNum, siblings) (IVar varNum) =
   return (nexNum, (varNum:siblings))
-makeDagAux termMap (nexNum, siblings) (IFunc funNum []) = do
-  VBM.write termMap nexNum (XTerm funNum [])
+makeDagAux nVar termMap (nexNum, siblings) (IFunc funNum []) = do
+  VBM.write termMap (nexNum-nVar) (XTerm funNum [])
   return (nexNum +1, (nexNum:siblings))   
-makeDagAux termMap (nexNum, siblings) (IFunc funNum sonS) = do
+makeDagAux nVar termMap (nexNum, siblings) (IFunc funNum sonS) = do
   -- call makeDagAux on Parameters to get all Son indices
-  (thisNum, sonNum) <- foldM (makeDagAux termMap) (nexNum, []) sonS
-  VBM.write termMap thisNum (XTerm funNum sonNum)
+  (thisNum, sonNum) <- foldM (makeDagAux nVar termMap) (nexNum, []) sonS
+  VBM.write termMap (thisNum-nVar) (XTerm funNum sonNum)
   return (thisNum +1, (thisNum:siblings))
 
 

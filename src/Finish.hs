@@ -49,100 +49,93 @@ type OrdVar = [Int]
 
 finishMain :: Int -> Dag -> (OrdVar, VarMap)
 finishMain nVar dag@(Dag (termMap, parMap)) = ST.runST $ do
-  
   -- Initiate Infodata Mutable Vectors
-  varMap  <- VBM.replicate lenTM Nothing
-  finMap  <- VBM.replicate lenTM False
-  linkMap <- VBM.replicate lenTM []
+  varMap  <- VBM.replicate (lenTM-1) Nothing
+  finMap  <- VBM.replicate (lenTM-1) False
+  linkMap <- VBM.replicate (lenTM-1) []
   -- lft, rgt are the roots of the two expr trees
-  let [lft, rgt] = termGetSon . (VB.!) termMap $ lenTM -1
+  let [lft, rgt] = termGetSon . (VB.!) termMap $ lenTM -1 -nVar
   setLink linkMap (lft, rgt) -- Creates undirected edge between the two roots
-
---  _ <- trace ("finishMainInfo :" ++ show (VBM.toList linkMap)) $ return ()
-  -- call finish first for Func Knots; length -2 as rootidx is not traversed
-  ordVar <- foldM (finish (varMap, finMap, linkMap) nVar dag) [] $ reverse [0..(lenTM-2)]  
+  -- call finish first for Func Knots expcept dummy root knot
+  ordVar <- foldM (finish (varMap, finMap, linkMap) nVar dag) [] $
+            reverse [0..(lenTM-2)]  
   varMapF <- VB.unsafeFreeze varMap
   return (ordVar, varMapF)
   where
-    lenTM = VB.length termMap
+    lenTM = nVar + VB.length termMap
       
 
-finish :: forall s . (VBM.MVector s (Maybe Int), VBM.MVector s Bool, VBM.MVector s [Int]) ->
-       Int -> Dag -> OrdVar -> Int -> ST s (OrdVar)
-finish infoData0@(varMap0, finMap0, _) nVar dag@(Dag (termMap, parMap)) ordVar0 r = do
+finish :: forall s . (VBM.MVector s (Maybe Int), VBM.MVector s Bool,
+          VBM.MVector s [Int]) -> Int -> Dag -> OrdVar -> Int -> ST s (OrdVar)
+finish infoData0@(varMap0, finMap0, _) nVar
+       dag@(Dag (termMap, parMap)) ordVar0 r = do
   rFin <- (VBM.unsafeRead) finMap0 r
-  if
---    (trace ("finish " ++ show r ++ " ; OrdVar: " ++ show ordVar0 ++ "\n") False) ||
-    rFin
-    -- already processed
-  then return  ordVar0
-    -- z2 True 
+  if rFin -- already processed
+  then return  ordVar0 
   else do
-      -- r must be set Finished here
-      retVal <- procStack infoData0 [r] =<< setEqCls' varMap0 ordVar0 r r
-      VBM.write finMap0 r True
+      setEqCls' varMap0 r r
+      retVal <- procStack infoData0 [r] ordVar0
+      VBM.write finMap0 r True -- r must be set Finished here
       return retVal
   where
---    procStack :: forall s . (VBM.MVector s (Maybe Int), VBM.MVector s Bool, VBM.MVector s [Int]) -> [Int] -> OrdVar -> ST s OrdVar
+    procStack :: forall s . (VBM.MVector s (Maybe Int), VBM.MVector s Bool,
+                 VBM.MVector s [Int]) -> [Int] -> OrdVar -> ST s OrdVar
     procStack _ [] ordVar1 = return $ ordVar1
     procStack infoData1@(varMap1, finMap1, linkMap1) (s:stackS) ordVar1 = do
---      homogenous >>
-
-      (stackOut, ordVarOut) <- procLinks =<< callPar
-      procSons linkMap1
-      case s == r of
-        -- r musn't be set Finished here 
-        True  -> return ()
-        False -> VBM.write finMap1 s True 
-        -- call procStack for new found stack contend
-      procStack infoData1 stackOut ordVarOut 
+      homogenous
+      ordVar2 <- callPar
+      stackOut <- procLinks
+      ordVarOut <- procRes linkMap1 finMap1 ordVar2
+      procStack infoData1 stackOut ordVarOut -- call procStack for new stack content
       where
         -- apply finish to fathers of s
-        --  ordVar
         callPar = foldM (finish infoData1 nVar dag) ordVar1 $ (VB.!) parMap s
-        -- (stack, ordVar)
-        procLinks ordVarIn = foldM (procLinkAux varMap1) (stackS, ordVarIn) =<< VBM.read linkMap1 s
-
-
-
-        -- create unidirected edges in coresponding sons of s and r
-        procSons :: forall s . VBM.MVector s [Int] -> ST s ()
-        procSons linkMap2 =
+        procLinks = foldM (procLinkAux varMap1) stackS =<< VBM.read linkMap1 s
+        -- process s itself
+        procRes :: forall s .
+          VBM.MVector s [Int] -> VBM.MVector s Bool -> OrdVar ->  ST s OrdVar
+        procRes linkMap2 finMap2 ordVar3 = 
           -- if s is a function, r must be a function
-          if (s /= r && s >= nVar)
-          then do 
-            let sonPairS  = uncurry zip . both (termGetSon . (VB.!) termMap) $ (s,r)
+          case (s == r, s >= nVar) of
+        -- r musn't be set Finished here 
+          (True, _) -> return ordVar3
+        -- s is fun -> create unidirected edges in coresponding sons of s and ra
+          (False, True) -> do 
+            let sonPairS  = uncurry zip . both (termGetSon . idxTermMap) $ (s,r)
             mapM_ (setLink linkMap2) sonPairS
-            return ()
-          else
-            return ()
+            VBM.write finMap2 s True 
+            return ordVar3
+        -- s is var; add s to ordVar
+          (False, False) -> do
+            VBM.write finMap2 s True  
+            return (s:ordVar3)
         -- Check, error if curKnot and fst are Functions with a different Symbol
         homogenous :: ST s ()
         homogenous = 
           if s >= nVar && -- if s is Fun, a must be Fun
-          ((termGetName . (VB.!) termMap $ s)  /=
-          (termGetName . (VB.!) termMap $ r))
+          ((termGetName . idxTermMap $ s )  /=
+          (termGetName .  idxTermMap $ r ))
           then error "no unificator: homogenous check failed"
           else return ()
-    -- process link of s, add r to eqCls and linked Knots to Stack 
-    procLinkAux :: forall s . VBM.MVector s (Maybe Int) -> ([Int], OrdVar) -> Int -> ST s (([Int], OrdVar))
-    procLinkAux varMap2 inp@(stkS, ordVar2) link = do
+    -- process link of s, add r to eqCls and linked Knot to Stack 
+    procLinkAux :: forall s . VBM.MVector s (Maybe Int) -> [Int] -> Int -> ST s [Int]
+    procLinkAux varMap2 stkS link = do
       linkFin <- (VBM.read) varMap2 link
       if (Just r) == linkFin
-      then return $ inp -- no update
+      then return stkS -- no update
       else do
-        ordVar3 <- setEqCls' varMap2 ordVar2 link r
-        -- updates eqCls, linked knot of s is pushed on stack
-        return $ ((link:stkS), ordVar3)
-
+        setEqCls' varMap2 link r
+        return $ ((link:stkS))
+    idxTermMap :: Int -> XTerm
+    idxTermMap idx = (VB.!) termMap $ idx - nVar
 
 -- ****************************************************************************
 -- auxilary Functions
 
 -- Error if EquCls is not Null
 -- updates OrdVar if new Equivalence Class is set
-setEqCls' :: forall s . VBM.MVector s (Maybe Int) -> OrdVar -> Int -> Int -> ST s (OrdVar)
-setEqCls' varMap ordVar idx eqClsIn = do
+setEqCls' :: forall s . VBM.MVector s (Maybe Int) -> Int -> Int -> ST s ()
+setEqCls' varMap idx eqClsIn = do
   idxEq <- (VBM.read) varMap idx
   case idxEq of
    (Just _) ->
@@ -150,7 +143,7 @@ setEqCls' varMap ordVar idx eqClsIn = do
    Nothing -> do 
      -- new eqCls is added for knot
      VBM.write varMap idx (Just eqClsIn)
-     return $ (idx:ordVar)
+     return $ ()
 
 -- creates undirected edges in both knots between each other
 setLink :: forall s .  VBM.MVector s [Int] -> (Int, Int) -> ST s ()
