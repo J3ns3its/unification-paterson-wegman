@@ -30,8 +30,10 @@ main = do
 --  putStrLn $ makeDot dag intMax
     
     ["dbg"] -> do
-      let dag = (makeDag (getTestCaseI 0) 5 7)
-      putStrLn . show . VB.toList . makeRefMap 5 7 dag . snd . finishMain 5 $ dag
+      putStrLn $ show $ getTestCaseI 0
+      task = getTestCaseI 0      
+--      let dag = (makeDag (getTestCaseI 0) 5 7)
+--      putStrLn . show . VB.toList . makeRefMap 5 7 dag . snd . finishMain 5 $ dag
       -- putStrLn $ show $ mapRight IntMap.toList $ runPWRef $ getTestCaseN 0 4
 {-
     _ ->  defaultMain [
@@ -84,6 +86,8 @@ doTestEx = undefined
 
 -- ****************************************************************************
 --  computes subsitutions for a pair of Expressions
+
+
 {-
 runPW :: (Expr, Expr) -> Either String [(Expr, Expr)]
 runPW task = either Left doCheck $ subs

@@ -1,11 +1,15 @@
 {-# LANGUAGE MultiParamTypeClasses, DeriveFunctor, DeriveFoldable, DeriveTraversable, DeriveGeneric #-}
 {-# LANGUAGE TypeSynonymInstances, FlexibleInstances #-} -- enable String as argument to instance Unifiable.. String.
 module Unify(
-  XExpr(..)
+  XExpr(..),
+  UTerm(..),
+  Unifiable(..),
+  testUTErm1
 )where
 
 import qualified Data.Hashable as Hash
 import GHC.Generics (Generic1) -- to make instance Foldable.. for MyFun
+import Data.Foldable(toList)
 
 data OrdSub t s v  = OrdSub [(v, UTerm t s v)]
 
@@ -19,6 +23,7 @@ data SharedSub s v = SharedSub ([(v, XExpr s v)], [(Int, XExpr s v)])
 data XExpr s v = XVar v | XRef Int | XFunc s [XExpr s v]
   deriving (Eq, Show)
  
+
 data UTerm t s v 
     = UVar !v
     | UTerm !s (t (UTerm t s v))
@@ -26,10 +31,11 @@ data UTerm t s v
 
 instance Unifiable t s v => Show (UTerm t s v) where 
   show (UVar var) = "UVar" ++ show var
-  show uIn@(UTerm fun trav) = "UFun" ++ show fun -- show trav
+  show uIn@(UTerm fun trav) = "UFun" ++ show fun ++ show (toList trav)
 
   
-class (Eq s, Show s, -- Identifier for Function
+class (Foldable t,
+       Eq s, Show s, -- Identifier for Function
        Eq v, Show v) -- Identifier for Variable
       => Unifiable t s v where
   getChilds :: (UTerm t s v) -> [(UTerm t s v)]
@@ -58,7 +64,8 @@ cmpShared = undefined
 
 
 data UFun a = UFun [a]
-
+  deriving (Foldable, Generic1)
+  
 instance (Show a) => Show (UFun a) where
   show (UFun ls) = show ls
   
@@ -70,5 +77,9 @@ instance  Unifiable UFun String String where
   getSym (UVar _) = Nothing
 
 
-testUTErm :: UTerm UFun String String
-testUTErm = UTerm "F" $ UFun [(UVar "X"), (UVar "X")]
+testUTErm0 :: UTerm UFun String String
+testUTErm0 = UTerm "F" $ UFun [(UVar "X"), (UVar "X")]
+
+testUTErm1 :: UTerm UFun String String
+testUTErm1 = UTerm "F" $ UFun [UTerm "G" $ UFun [(UVar "X"), (UVar "X")],UTerm "G" $ UFun [(UVar "X"), (UVar "X")]]
+

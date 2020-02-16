@@ -1,10 +1,12 @@
 module TestCases (
   getTestCase,
   getTestCaseN,
-  getTestCaseI) where
-
+  getTestCaseI,
+  getTestCaseIN  
+  ) where
 import Expr
 import IUnify
+import Data.Tuple.Extra(both)
 
 -- ****************************************************************************
 -- Test
@@ -111,7 +113,7 @@ getTestCaseN tstNr n = case tstNr of
 
 -- ****************************************************************************
 
-getTestCaseI :: Int -> (IExpr, IExpr)
+getTestCaseI :: Int -> (Int,Int,(IExpr, IExpr))
 getTestCaseI no = case no of
   --  5 Var, 7 fun
   -- Working Example from Paterson Wegmann, 1976
@@ -124,9 +126,19 @@ getTestCaseI no = case no of
   --  10 -> C
   --  5  -> B
   --  11 -> A
-  0 -> ( (IFunc 11 [IFunc 5 [IVar 1], IFunc 10 [IVar 0, IVar 1]]),
-         (IFunc 11 [IFunc 5 [IVar 2],
-                    IFunc 10 [IVar 2, IFunc 9 [IVar 3, IVar 4]]]) )
+  0 -> (5,7,((IFunc a [IFunc b [IVar 1], IFunc c [IVar 0, IVar 1]]),
+         (IFunc a [IFunc b [IVar 2],
+                    IFunc c [IVar 2, IFunc d [IVar 3, IVar 4]]])))
+    where
+      [a,b,c,d] = map (negate . fromEnum) "ABCD"
   _ -> getTestCaseI 0
 
- 
+getTestCaseIN :: Int -> Int -> (Int,Int,(IExpr, IExpr))
+getTestCaseIN no n = case no of
+  0 -> (n+1, 3,((IFunc e [(IFunc f [varx i, varx i]) | i <- [1..n] ]),
+        (IFunc e [varx i | i <- [2..n+1] ])))
+    where
+        (e,f) = both (negate . fromEnum) ('E', 'F')
+  _ -> error $ "assert Failed! getTestCaseIN " ++ show n
+  where
+    varx i = IVar i
