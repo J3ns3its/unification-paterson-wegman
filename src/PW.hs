@@ -1,7 +1,3 @@
-import Expr
-import Dag
-import Finish
-import PostProc
 import TestCases
 import Unify
 import IUnify
@@ -30,8 +26,10 @@ main = do
 --  putStrLn $ makeDot dag intMax
     
     ["dbg"] -> do
-      putStrLn $ show $ getTestCaseI 0
-      task = getTestCaseI 0      
+      let task = getTestCaseI 0      
+      putStrLn $ show $ iunifyOrdSub task
+      
+
 --      let dag = (makeDag (getTestCaseI 0) 5 7)
 --      putStrLn . show . VB.toList . makeRefMap 5 7 dag . snd . finishMain 5 $ dag
       -- putStrLn $ show $ mapRight IntMap.toList $ runPWRef $ getTestCaseN 0 4
@@ -81,7 +79,7 @@ regTest = do
   doTestEx "tstN4-4"$ getTestCaseN 4 4 -- fails due to occurence check
   doTestEx "tstN4-1"$ getTestCaseN 4 1 -- fails due to occurence check
 
-doTestEx :: String -> (Expr, Expr) -> IO()
+doTestEx :: String -> (SExpr, SExpr) -> IO()
 doTestEx = undefined
 
 -- ****************************************************************************

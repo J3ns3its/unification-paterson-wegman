@@ -4,14 +4,14 @@ module TestCases (
   getTestCaseI,
   getTestCaseIN  
   ) where
-import Expr
+import Unify(SExpr(..))
 import IUnify
 import Data.Tuple.Extra(both)
 
 -- ****************************************************************************
 -- Test
 -- ****************************************************************************
-getTestCase :: Int -> (Expr, Expr)
+getTestCase :: Int -> (SExpr, SExpr)
 getTestCase no = case no of
   -- Working Example from Paterson Wegmann, 1976
   --  u ->D(x, y)
@@ -69,7 +69,7 @@ getTestCase no = case no of
 
 
 -- ****************************************************************************
-getTestCaseN :: Int -> Int -> (Expr, Expr)
+getTestCaseN :: Int -> Int -> (SExpr, SExpr)
 getTestCaseN tstNr n = case tstNr of
   -- Example 3 from Paterson Wegmann, 1976
   0 -> ( (Fun "E" [(Fun "F" [varx i, varx i]) | i <- [1..n] ]),
@@ -105,7 +105,7 @@ getTestCaseN tstNr n = case tstNr of
   where
     varx i = Var ('x' : show i)
 
-    funcGN :: Int -> [Expr] -> Expr
+    funcGN :: Int -> [SExpr] -> SExpr
     funcGN i childs
       | i == 1 = (Fun "G" childs)
       | otherwise = (Fun "G" [ funcGN (i-1) childs ])
@@ -133,7 +133,7 @@ getTestCaseI no = case no of
       [a,b,c,d] = map (negate . fromEnum) "ABCD"
   _ -> getTestCaseI 0
 
-getTestCaseIN :: Int -> Int -> (Int,Int,(IExpr, IExpr))
+getTestCaseIN :: Int -> Int -> ITask -- (Int,Int,(IExpr, IExpr))
 getTestCaseIN no n = case no of
   0 -> (n+1, 3,((IFunc e [(IFunc f [varx i, varx i]) | i <- [1..n] ]),
         (IFunc e [varx i | i <- [2..n+1] ])))

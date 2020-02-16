@@ -1,15 +1,33 @@
 {-# LANGUAGE MultiParamTypeClasses, DeriveFunctor, DeriveFoldable, DeriveTraversable, DeriveGeneric #-}
 {-# LANGUAGE TypeSynonymInstances, FlexibleInstances #-} -- enable String as argument to instance Unifiable.. String.
 module Unify(
+  SExpr(..),
   XExpr(..),
   UTerm(..),
   Unifiable(..),
   testUTErm1
 )where
 
+import GHC.Generics (Generic)  -- required for deriving NFData
+import Control.DeepSeq
 import qualified Data.Hashable as Hash
 import GHC.Generics (Generic1) -- to make instance Foldable.. for MyFun
 import Data.Foldable(toList)
+
+data SExpr = Var String | Fun String [SExpr]
+  deriving (Eq, Generic)
+instance NFData SExpr
+
+instance Show SExpr where
+  show (Var str) =
+    str
+  show (Fun str exprS) = str ++ "(" ++ aux exprS ++ ")"
+    where
+      aux :: [SExpr] -> String
+      aux (expr:exprS1@(_:_)) = show expr ++ ", " ++ aux exprS1
+      aux [expr] = show expr
+      aux [] = ""
+
 
 data OrdSub t s v  = OrdSub [(v, UTerm t s v)]
 
