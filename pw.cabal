@@ -23,6 +23,6 @@ executable pw
   -- -threaded -rtsopts -with-rtsopts=-N 
   build-depends:       base, filepath
                      , unordered-containers, containers, hashable, transformers,
-                       extra, ilist, criterion, deepseq, either, vector, cond
+                       extra, ilist, criterion, deepseq, either, vector, cond, unliftio
   other-modules:       TestCases, Unify, IUnify
   default-language:    Haskell2010

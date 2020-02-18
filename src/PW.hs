@@ -7,11 +7,12 @@ import GHC.Generics (Generic)  -- required for deriving NFData
 import Control.DeepSeq
 import System.Environment (getArgs)
 import Criterion.Main
-import Data.Tuple.Extra(second)
+import Data.Tuple.Extra(second,uncurry3)
 import Control.Monad
 import Data.Either.Combinators
 import qualified Data.IntMap.Strict as IntMap -- testing only
 import qualified Data.HashMap.Strict as HMap  -- testing only
+import qualified Data.Vector                 as VB
 
 main :: IO()
 main = do
@@ -22,17 +23,18 @@ main = do
 
     ["regtst"] -> regTest
 --  mapM_ (putStrLn . show ) $ IntMap.toList dag
---  let (intMax, dag) = makeDag $ getTestCaseN 0 4
---  putStrLn $ makeDot dag intMax
     
     ["dbg"] -> do
-      let task = getTestCaseI 0      
-      putStrLn $ show $ iunifyOrdSub task
       
+      let task@(nVar,_,_) = getTestCaseIN 0 1000000
+      
+--      let dag = uncurry3 makeDag task
+--      putStrLn $ makeDot nVar dag
 
---      let dag = (makeDag (getTestCaseI 0) 5 7)
---      putStrLn . show . VB.toList . makeRefMap 5 7 dag . snd . finishMain 5 $ dag
-      -- putStrLn $ show $ mapRight IntMap.toList $ runPWRef $ getTestCaseN 0 4
+--      putStrLn $ show $ iunifyOrdSub task      
+--      putStrLn $ show $ iunify task
+      putStrLn . show . checkResult task . makeRefMap . iunify $ task      
+
 {-
     _ ->  defaultMain [
             bgroupAux "makedag" dagInfoT nList,

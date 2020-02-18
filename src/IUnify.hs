@@ -5,19 +5,23 @@ module IUnify (
   IExpr(..),
   ITask,
   iunify,
-  iunifyOrdSub,
+  checkResult,
   termGetName,
-  termGetSon
+  termGetSon,
+  makeDot,
+  makeDag,
+  makeRefMap
   ) where
 
 
 import GHC.Generics (Generic)  -- required for deriving NFData
 import Control.DeepSeq
 import Data.List(foldl')
+import Data.Foldable(and)
 import Data.Tuple.Extra(both, first, second, uncurry3)
 import Data.Maybe
 import Data.Either.Combinators
-
+import Debug.Trace
 
 import Control.Conditional                   as CC
 import Control.Monad
@@ -26,6 +30,7 @@ import qualified Data.Vector                 as VB
 import qualified Data.Vector.Mutable         as VBM
 import qualified Data.Vector.Unboxed         as V
 import qualified Data.Vector.Unboxed.Mutable as VM
+import UnliftIO.Exception --pureTry, SomeException
 import Data.Bits
 import Data.List
 
@@ -54,8 +59,8 @@ data IExpr = IVar !Int
            | IFunc !Int [IExpr]
            deriving (Eq)
  
-type IOrdSubs = (OrdVar, VarMap)
-
+--type IOrdSubs = (OrdVar, VarMap)
+
 -- ****************************************************************************
 -- Dag Types
 data Dag = Dag (TermMap, ParMap)
@@ -121,7 +126,7 @@ makeDagAux nVar termMap (nexNum, siblings) (IFunc funNum []) = do
 makeDagAux nVar termMap (nexNum, siblings) (IFunc funNum sonS) = do
   -- call makeDagAux on Parameters to get all Son indices
   (thisNum, sonNum) <- foldM (makeDagAux nVar termMap) (nexNum, []) sonS
-  VBM.write termMap (thisNum-nVar) (XTerm funNum sonNum)
+  VBM.write termMap (thisNum-nVar) (XTerm funNum (reverse sonNum))
   return (thisNum +1, (thisNum:siblings))
 
 
@@ -130,7 +135,8 @@ makeDagAux nVar termMap (nexNum, siblings) (IFunc funNum sonS) = do
 -- genereates dot file contents to display dag
 makeDot :: Int -> Dag -> String
 makeDot nVar (Dag (termMap, _))  =
-  strHead ++ (concat.VB.toList.VB.imap (makeDotKnot nVar) $ termMap) ++ "}"
+  strHead ++ (concat.VB.toList.VB.imap (makeDotKnot nVar) .
+              (VB.++) (VB.replicate nVar (XTerm 0 [])) $ termMap) ++ "}"
   where
     strHead = "digraph G {\n// if the value of the attribute \"ordering\" is \"in\", then the inedges of a\n// node must appear left-to-right in the same order in which they are defined\n// in the input.\n node [ordering= \"out\"]\n node [shape=none, height=0.25, fixedsize=\"true\"]\n"
 
@@ -163,7 +169,7 @@ type VarMap = VB.Vector (Maybe Int)
 
 -- order in which substituitons have been found
 -- only setEqCls can add to this type
-type OrdVar = [Int]
+type OrdVar = [(Int, Int)]
 
 
 -- ****************************************************************************
@@ -180,11 +186,9 @@ finishMain nVar dag@(Dag (termMap, _)) = ST.runST $ do
   let [lft, rgt] = termGetSon . (VB.!) termMap $ lenTM -nVar
   setLink linkMap (lft, rgt) -- Creates undirected edge between the two roots
   -- call finish first for Func Knots expcept dummy root knot
-  
   ordVar <- foldM (finish (varMap, finMap, linkMap) nVar dag) [] [(lenTM-1),(lenTM-2)..0]
-  
   varMapF <- VB.unsafeFreeze $ VBM.take nVar varMap
-  return (ordVar, varMapF)
+  return $ (IOrdSubs nVar ordVar varMapF termMap)
   where
     lenTM = nVar + VB.length termMap - 1
       
@@ -232,7 +236,7 @@ finish infoData0@(varMap0, finMap0, _) nVar
         -- s is var; add s to ordVar
           (False, False) -> do
             VBM.write finMap2 s True  
-            return (s:ordVar3)
+            return ((s,r):ordVar3)
         -- Check, error if curKnot and fst are Functions with a different Symbol
         homogenous :: ST s ()
         homogenous = 
@@ -278,20 +282,22 @@ setLink linkMap (k1, k2) = do {aux k1 k2; aux k2 k1; return ()}
 
 -- ****************************************************************************
 -- PostProc
-type RefMap = VB.Vector (XExpr Int Int)
+type RefMap = VB.Vector IXExpr
 
-
-makeRefMap :: Int -> Int -> TermMap -> VarMap -> RefMap
-makeRefMap nVar nTerm termMap varMap = ST.runST $ do
+makeRefMap :: IOrdSubs -> RefMap
+makeRefMap ordSubs = ST.runST $ do
   refMap <- VBM.replicate (nVar + VB.length termMap) (XRef (-1))
   VB.imapM_ (addRef refMap) varMap
   refMapF <- VB.unsafeFreeze refMap
   return refMapF
   where
+    nVar = ss_nVar ordSubs
+    termMap = ss_termMap ordSubs
+    varMap = ss_eqCls ordSubs
     idxTermMap :: Int -> XTerm
     idxTermMap idx = (VB.!) termMap $ idx - nVar
     -- adds knot to RefMap, recursive Calls for Knots in Substitution
-    addRef :: forall s . VBM.MVector s (XExpr Int Int) -> Int -> (Maybe Int) -> ST s ()
+    addRef :: forall s . VBM.MVector s IXExpr -> Int -> (Maybe Int) -> ST s ()
     addRef _ idx Nothing = error $ "no eq Class for idx: " ++ show idx
     addRef refMapIn idx (Just eqCls) = do
       -- check if alredy in RefMap
@@ -312,7 +318,7 @@ makeRefMap nVar nTerm termMap varMap = ST.runST $ do
           False -> do VBM.write refMapIn idx (XRef eqCls)
                       addRefAux refMapIn eqCls
                       return ()
-    addRefAux :: forall s . VBM.MVector s (XExpr Int Int) -> Int -> ST s()
+    addRefAux :: forall s . VBM.MVector s IXExpr -> Int -> ST s()
     addRefAux refMapIn idx = do
       case idx < nVar of
         True -> do addRef refMapIn idx $ (VB.!) varMap idx
@@ -333,22 +339,54 @@ makeRefMap nVar nTerm termMap varMap = ST.runST $ do
 -- Note: For variables and functions a unique number space is used. The
 -- indexes 0..nVar-1  refert to the variables with the corresponding number
 -- and the indexes nVar..nVar+nFunc-1 to terms
-{-
+
 data IOrdSubs = IOrdSubs {
-  nVar :: Int,
+  ss_nVar :: Int,
   -- nVar entries. Index is Varidx, maps to varNo or funcno
   ss_varMap :: [({-varNo-}Int, {-var & termNo-} Int)],
+  ss_eqCls :: VarMap,
   -- nTerm entries:
   ss_termMap :: VB.Vector XTerm
  } deriving (Eq, Show)
--}
-iunify :: ITask -> RefMap
-iunify task@(nVar,nTerm,_) = undefined-- makeRefMap nVar nTerm . snd . iUnifyOrdSub $ task
 
-
-iunifyOrdSub :: ITask -> IOrdSubs
-iunifyOrdSub task@(nVar,_,_) = finishMain nVar dag
+iunify :: ITask -> IOrdSubs
+iunify task@(nVar,_,_) = finishMain nVar dag
   where
      dag = uncurry3 makeDag task
 
+
+
+
+
+checkResult :: ITask -> RefMap -> Bool
+checkResult (_,_,task) refMap = uncurry res task
+  where
+    -- compare sons if function names are equal, works for IExpr and IXExpr
+--    checkSon :: (a -> a -> Bool) -> 
+    checkSon fun noA sonA noB sonB | noA /= noB = False
+                                   | otherwise = and $ zipWith fun sonA sonB
+    res :: IExpr -> IExpr -> Bool
+    res (IFunc noA sonA) (IFunc noB sonB) = checkSon res noA sonA noB sonB
+    res (IVar noA) bIn = xRes ((VB.!) refMap noA) bIn
+    res aIn bIn@(IVar _) = res bIn aIn
+    
+    xRes :: IXExpr -> IExpr -> Bool 
+    xRes aIn (IVar noB) = xResX aIn $ (VB.!) refMap noB
+    xRes (XVar _) (IFunc _ _) = False
+    xRes (XFunc noA sonA) (IFunc noB sonB) = checkSon xRes noA sonA noB sonB
+    xRes (XRef noX) bIn = xRes ((VB.!) refMap noX) bIn
+    
+    xResX :: IXExpr -> IXExpr -> Bool
+    xResX (XVar noA) (XVar noB) = (noA == noB)
+    xResX (XVar _) _ = False
+    xResX _ (XVar _) = False
+    xResX (XFunc noA sonA) (XFunc noB sonB) = checkSon xResX noA sonA noB sonB    
+    xResX (XRef noA) (XRef noB) =
+      if noA == noB
+      then True
+      else uncurry xResX . both (refMap VB.!) $ (noA,noB)
+    xResX (XRef noA) bIn = xResX ((VB.!) refMap noA) bIn
+    xResX aIn (XRef noB) = xResX aIn $ (VB.!) refMap noB     
+    
+    
 

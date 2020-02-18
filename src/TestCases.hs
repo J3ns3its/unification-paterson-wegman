@@ -135,8 +135,8 @@ getTestCaseI no = case no of
 
 getTestCaseIN :: Int -> Int -> ITask -- (Int,Int,(IExpr, IExpr))
 getTestCaseIN no n = case no of
-  0 -> (n+1, 3,((IFunc e [(IFunc f [varx i, varx i]) | i <- [1..n] ]),
-        (IFunc e [varx i | i <- [2..n+1] ])))
+  0 -> (n+1, n+2,((IFunc e [(IFunc f [varx i, varx i]) | i <- [0..n-1] ]),
+        (IFunc e [varx i | i <- [1..n] ])))
     where
         (e,f) = both (negate . fromEnum) ('E', 'F')
   _ -> error $ "assert Failed! getTestCaseIN " ++ show n
