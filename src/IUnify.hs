@@ -4,10 +4,9 @@
 module IUnify (
   IExpr(..),
   ITask,
+  RefMap,
   iunify,
   checkResult,
-  termGetName,
-  termGetSon,
   makeDot,
   makeDag,
   makeRefMap
@@ -34,11 +33,9 @@ import UnliftIO.Exception --pureTry, SomeException
 import Data.Bits
 import Data.List
 
--- References shared Substitution
-data XExpr s v = XVar v | XRef Int | XFunc s [XExpr s v]
-  deriving (Eq, Show)
- 
-type IXExpr = XExpr Int Int
+data IXExpr = IXVar Int | IXRef Int | IXFunc Int [IXExpr]
+  deriving (Eq, Show, Generic)                                          
+instance NFData IXExpr
 
 instance Show IExpr where
   show (IVar no) = ('x':) $ show no
@@ -65,7 +62,7 @@ data IExpr = IVar !Int
 -- Dag Types
 data Dag = Dag (TermMap, ParMap)
   deriving (Eq, Show, Generic)
---instance NFData Dag
+instance NFData Dag
 
 -- Parents Map conains List of Parent Dagindices for each Var and Fun
 type ParMap = VB.Vector [Int]
@@ -75,7 +72,8 @@ type TermMap = VB.Vector XTerm
 
 -- for use in TermMap
 data XTerm = XTerm Int [Int]
-  deriving (Eq, Show)
+  deriving (Eq, Show, Generic)
+instance NFData XTerm
 
 termGetSon :: XTerm -> [Int]
 termGetSon (XTerm _ sonS) = sonS
@@ -176,23 +174,6 @@ type OrdVar = [(Int, Int)]
 -- Boiler plate  
 -- ****************************************************************************
 
-finishMain :: Int -> Dag -> IOrdSubs
-finishMain nVar dag@(Dag (termMap, _)) = ST.runST $ do
-  -- Initiate Infodata Mutable Vectors
-  varMap  <- VBM.replicate (lenTM) Nothing
-  finMap  <- VBM.replicate (lenTM) False
-  linkMap <- VBM.replicate (lenTM) []
-  -- lft, rgt are the roots of the two expr trees
-  let [lft, rgt] = termGetSon . (VB.!) termMap $ lenTM -nVar
-  setLink linkMap (lft, rgt) -- Creates undirected edge between the two roots
-  -- call finish first for Func Knots expcept dummy root knot
-  ordVar <- foldM (finish (varMap, finMap, linkMap) nVar dag) [] [(lenTM-1),(lenTM-2)..0]
-  varMapF <- VB.unsafeFreeze $ VBM.take nVar varMap
-  return $ (IOrdSubs nVar ordVar varMapF termMap)
-  where
-    lenTM = nVar + VB.length termMap - 1
-      
-
 finish :: forall s . (VBM.MVector s (Maybe Int), VBM.MVector s Bool,
           VBM.MVector s [Int]) -> Int -> Dag -> OrdVar -> Int -> ST s (OrdVar)
 finish infoData0@(varMap0, finMap0, _) nVar
@@ -266,8 +247,7 @@ setEqCls' :: forall s . VBM.MVector s (Maybe Int) -> Int -> Int -> ST s ()
 setEqCls' varMap idx eqClsIn = do
   idxEq <- (VBM.read) varMap idx
   case idxEq of
-   (Just _) ->
-     return $ error $ "setEqCls': no unificator: Pointer of " ++ show idx ++  " is not Null."
+   (Just _) -> error $ "setEqCls': no unificator: Pointer of " ++ show idx ++  " is not Null."
    Nothing -> do 
      -- new eqCls is added for knot
      VBM.write varMap idx (Just eqClsIn)
@@ -280,13 +260,13 @@ setLink linkMap (k1, k2) = do {aux k1 k2; aux k2 k1; return ()}
     aux k1 k2 = VBM.modify linkMap (k2:) k1-- adds edge in knot 1 to knot 2
 
 
--- ****************************************************************************
+-- **************************************1**************************************
 -- PostProc
 type RefMap = VB.Vector IXExpr
 
 makeRefMap :: IOrdSubs -> RefMap
 makeRefMap ordSubs = ST.runST $ do
-  refMap <- VBM.replicate (nVar + VB.length termMap) (XRef (-1))
+  refMap <- VBM.replicate (nVar + VB.length termMap) (IXRef (-1))
   VB.imapM_ (addRef refMap) varMap
   refMapF <- VB.unsafeFreeze refMap
   return refMapF
@@ -302,20 +282,20 @@ makeRefMap ordSubs = ST.runST $ do
     addRef refMapIn idx (Just eqCls) = do
       -- check if alredy in RefMap
       isInit <- VBM.read refMapIn idx 
-      if isInit /= (XRef (-1))
+      if isInit /= (IXRef (-1))
         then return ()
         else
         case eqCls < nVar of -- Var is substituted by itself
           True ->
             if eqCls == idx
-            then do VBM.write refMapIn idx (XVar idx)
+            then do VBM.write refMapIn idx (IXVar idx)
                     return ()
             -- computes Value of ordSubNum before adding reference to that value
             else do addRefAux refMapIn eqCls 
                     VBM.write refMapIn idx =<< VBM.read refMapIn eqCls
                     return ()
           -- Adds reference from Var to Func, then calls addref for Func.                  
-          False -> do VBM.write refMapIn idx (XRef eqCls)
+          False -> do VBM.write refMapIn idx (IXRef eqCls)
                       addRefAux refMapIn eqCls
                       return ()
     addRefAux :: forall s . VBM.MVector s IXExpr -> Int -> ST s()
@@ -328,7 +308,7 @@ makeRefMap ordSubs = ST.runST $ do
           -- calls addReff for sons of Fun before adding reference for Fun
           mapM_ (addRefAux refMapIn) sonS
           sonRefS <- mapM (VBM.read refMapIn) sonS
-          VBM.write refMapIn idx (XFunc name sonRefS) 
+          VBM.write refMapIn idx (IXFunc name sonRefS) 
           return ()
 
 
@@ -347,16 +327,8 @@ data IOrdSubs = IOrdSubs {
   ss_eqCls :: VarMap,
   -- nTerm entries:
   ss_termMap :: VB.Vector XTerm
- } deriving (Eq, Show)
-
-iunify :: ITask -> IOrdSubs
-iunify task@(nVar,_,_) = finishMain nVar dag
-  where
-     dag = uncurry3 makeDag task
-
-
-
-
+ } deriving (Eq, Show, Generic)
+instance NFData IOrdSubs
 
 checkResult :: ITask -> RefMap -> Bool
 checkResult (_,_,task) refMap = uncurry res task
@@ -372,21 +344,43 @@ checkResult (_,_,task) refMap = uncurry res task
     
     xRes :: IXExpr -> IExpr -> Bool 
     xRes aIn (IVar noB) = xResX aIn $ (VB.!) refMap noB
-    xRes (XVar _) (IFunc _ _) = False
-    xRes (XFunc noA sonA) (IFunc noB sonB) = checkSon xRes noA sonA noB sonB
-    xRes (XRef noX) bIn = xRes ((VB.!) refMap noX) bIn
+    xRes (IXVar _) (IFunc _ _) = False
+    xRes (IXFunc noA sonA) (IFunc noB sonB) = checkSon xRes noA sonA noB sonB
+    xRes (IXRef noX) bIn = xRes ((VB.!) refMap noX) bIn
     
     xResX :: IXExpr -> IXExpr -> Bool
-    xResX (XVar noA) (XVar noB) = (noA == noB)
-    xResX (XVar _) _ = False
-    xResX _ (XVar _) = False
-    xResX (XFunc noA sonA) (XFunc noB sonB) = checkSon xResX noA sonA noB sonB    
-    xResX (XRef noA) (XRef noB) =
+    xResX (IXVar noA) (IXVar noB) = (noA == noB)
+    xResX (IXVar _) _ = False
+    xResX _ (IXVar _) = False
+    xResX (IXFunc noA sonA) (IXFunc noB sonB) = checkSon xResX noA sonA noB sonB    
+    xResX (IXRef noA) (IXRef noB) =
       if noA == noB
       then True
       else uncurry xResX . both (refMap VB.!) $ (noA,noB)
-    xResX (XRef noA) bIn = xResX ((VB.!) refMap noA) bIn
-    xResX aIn (XRef noB) = xResX aIn $ (VB.!) refMap noB     
+    xResX (IXRef noA) bIn = xResX ((VB.!) refMap noA) bIn
+    xResX aIn (IXRef noB) = xResX aIn $ (VB.!) refMap noB     
     
     
+
+iunify :: ITask -> Either String IOrdSubs
+iunify task@(nVar,nTerm,_) = 
+  let lenTM = nVar + VB.length termMap - 1
+      dag@(Dag (termMap, _)) = uncurry3 makeDag task
+  in case pureTry (ST.runST $ do
+      -- Initiate Infodata Mutable Vectors
+      varMap  <- VBM.replicate (lenTM) Nothing
+      finMap  <- VBM.replicate (lenTM) False
+      linkMap <- VBM.replicate (lenTM) []
+      -- lft, rgt are the roots of the two expr trees
+      let [lft, rgt] = termGetSon . (VB.!) termMap $ lenTM -nVar
+      setLink linkMap (lft, rgt) -- Creates undirected edge between the two roots
+      -- call finish first for Func Knots expcept dummy root knot
+      ordVar <- foldM (finish (varMap, finMap, linkMap) nVar dag) [] [(lenTM-1),(lenTM-2)..0]
+      varMapF <- VB.unsafeFreeze $ VBM.take nVar varMap
+      return (ordVar, varMapF)
+      ) of
+    Left e -> Left $ show e
+    Right (ordVar,varMapF) -> Right (IOrdSubs nVar ordVar varMapF termMap)
+
+
 

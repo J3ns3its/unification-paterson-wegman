@@ -21,8 +21,7 @@ main = do
     ["?"] -> putStrLn $ "Help for non-criterion command line:\n" ++
              "dbg - run current debug test case\n"
 
-    ["regtst"] -> regTest
---  mapM_ (putStrLn . show ) $ IntMap.toList dag
+    ["regtest"] -> regTest
     
     ["dbg"] -> do
       
@@ -31,25 +30,23 @@ main = do
 --      let dag = uncurry3 makeDag task
 --      putStrLn $ makeDot nVar dag
 
---      putStrLn $ show $ iunifyOrdSub task      
---      putStrLn $ show $ iunify task
-      putStrLn . show . checkResult task . makeRefMap . iunify $ task      
-
-{-
+      putStrLn . show .  runPW $ task
+      
     _ ->  defaultMain [
             bgroupAux "makedag" dagInfoT nList,
             bgroupAux "ordered subs" ordSubs nList,
-            bgroupAux "unordered subs" unordSubs nList
+            bgroupAux "nonordered subs" nonordSubs nList,
+            bgroupAux "resCheck" resCheck nList            
             ]
                    
-        where 
-          dagInfoT = uncurry makeDag . getTestCaseN 0
-          ordSubs = finishMain . dagInfoT
-          unordSubs = (\n -> postProc (snd $ dagInfoT n) . ordSubs $ n)
-          nList = [12,25,50,100,200]
+        where
+          task = getTestCaseIN 0
+          dagInfoT = uncurry3 makeDag . task
+          ordSubs = iunify . task
+          nonordSubs = mapRight makeRefMap . iunify . task
+          resCheck = runPW . task
+          nList = [10,100,1000,1000,100000]
      
--}
-
 -- creates benchmark
 -- the function is applied to testCases the size of different n
 bgroupAux :: NFData a => String -> (Int -> a) -> [Int] -> Benchmark
@@ -63,50 +60,40 @@ bgroupAux name fun nList =
 -- ****************************************************************************
 regTest :: IO()
 regTest = do
-  doTestEx "tst0" $ getTestCase 0
-  doTestEx "tst1" $ getTestCase 1
-  doTestEx "tst2" $ getTestCase 2
-  doTestEx "tst3" $ getTestCase 3
-  doTestEx "tstN0"$ getTestCaseN 0 4
-  doTestEx "tstN1"$ getTestCaseN 1 4
-  doTestEx "tstN2"$ getTestCaseN 2 4
-  doTestEx "tstN6"$ getTestCaseN 6 4
-  doTestEx "tstN3"$ getTestCaseN 3 4 -- fails due to homogenious check
-  doTestEx "tstN5"$ getTestCaseN 5 4 -- fails due to homogenious check
-  
-  doTestEx "tst4" $ getTestCase 4 -- fails due to parentsCnt check, could
-                                -- also fail due to occurence check
-  doTestEx "tst5" $ getTestCase 5 --
-  
-  doTestEx "tstN4-4"$ getTestCaseN 4 4 -- fails due to occurence check
-  doTestEx "tstN4-1"$ getTestCaseN 4 1 -- fails due to occurence check
+  doTestEx "tst0\t" True $ getTestCaseI 0
+  doTestEx "tst1\t" True $ getTestCaseI 1
+  doTestEx "tst2\t" True $ getTestCaseI 2
+  doTestEx "tst3\t" True $ getTestCaseI 3
+  doTestEx "tst4\t" False $ getTestCaseI 4 -- fails due to parentsCnt check, could
+  doTestEx "tst5\t" False $ getTestCaseI 5 -- also fail due to occurence check
 
-doTestEx :: String -> (SExpr, SExpr) -> IO()
-doTestEx = undefined
+  doTestEx "tstN0\t" True $ getTestCaseIN 0 4
+  doTestEx "tstN1\t" True $ getTestCaseIN 1 4
+  doTestEx "tstN2\t" True $ getTestCaseIN 2 4
+  doTestEx "tstN6\t" True $ getTestCaseIN 6 4
+  doTestEx "tstN3\t" False $ getTestCaseIN 3 4 -- fails due to homogenious check
+  doTestEx "tstN4-4\t" False $ getTestCaseIN 4 4 -- fails due to occurence check 
+  doTestEx "tstN4-1\t" False $ getTestCaseIN 4 1 -- fails due to occurence check 
+  doTestEx "tstN5\t" False $ getTestCaseIN 5 4 -- fails due to homogenious check
+
+
+doTestEx :: String -> Bool -> ITask -> IO()
+doTestEx str shouldRes task = do
+  let testSucess = case shouldRes == (isRight . runPW $  task) of
+        True -> "Test Successful"
+        False -> "Test Failed"
+  putStrLn $ "Regtest " ++ str ++ " : " ++ testSucess
+  
 
 -- ****************************************************************************
---  computes subsitutions for a pair of Expressions
 
-
-{-
-runPW :: (Expr, Expr) -> Either String [(Expr, Expr)]
+runPW :: ITask -> Either String RefMap
 runPW task = either Left doCheck $ subs
   where   
-    dagInfoT = makeDag task
-    subs = mapRight (postProc (snd dagInfoT)) . finishMain $ dagInfoT
-    doCheck s = if checkResult task s then Right s else Left $ "Solution Check failed. Computed result: " ++ show s
+    subs = mapRight makeRefMap . iunify $ task 
+    doCheck s =
+      if checkResult task s
+      then Right s
+      else Left $ "Solution Check failed. Computed result: " ++ show s
 
-runMaybePW :: (Expr, Expr) -> Maybe [(Expr, Expr)]
-runMaybePW task = either (\_ -> Nothing) doCheck $ subs
-  where   
-    dagInfoT =  makeDag task
-    subs = mapRight (postProc (snd dagInfoT)) . finishMain $ dagInfoT
-    doCheck s = if checkResult task s then Just s else Nothing
 
---  computes subsitutions for a pair of Expressions
-runPWRef :: (Expr, Expr) -> Either String RefMap
-runPWRef task = subs
-  where   
-    dagInfoT = makeDag task
-    subs = mapRight (makeRefMapInit (snd dagInfoT)) . finishMain $ dagInfoT
- -}

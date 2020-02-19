@@ -113,32 +113,120 @@ getTestCaseN tstNr n = case tstNr of
 
 -- ****************************************************************************
 
-getTestCaseI :: Int -> (Int,Int,(IExpr, IExpr))
+getTestCaseI :: Int -> ITask 
 getTestCaseI no = case no of
   --  5 Var, 7 fun
   -- Working Example from Paterson Wegmann, 1976
-  --  0 ->8(3, 4) 
-  --  1 ->8(3, 4)
-  --  2 ->8(3, 4)
+  --  0 ->D(3, 4) 
+  --  1 ->D(3, 4)
+  --  2 ->D(3, 4)
   --  3 ->3
   --  4 ->4
-  --  9  -> D
-  --  10 -> C
-  --  5  -> B
-  --  11 -> A
   0 -> (5,7,((IFunc a [IFunc b [IVar 1], IFunc c [IVar 0, IVar 1]]),
          (IFunc a [IFunc b [IVar 2],
                     IFunc c [IVar 2, IFunc d [IVar 3, IVar 4]]])))
     where
       [a,b,c,d] = map (negate . fromEnum) "ABCD"
-  _ -> getTestCaseI 0
+      -- Example 1 from Paterson Wegmann, 1976
+  --   x1 -> G(G(x3)),
+  --   x2 -> G(x3)
+  --   x3 -> x3
+  1 -> (nVar, 4, (IFunc f [IVar x1, IVar x2],
+                  IFunc f [IFunc g [IVar x2], IFunc g [IVar x3]]) )
+    where
+      [x1,x2,x3,nVar] = [0..3]
+      [f,g] = map (negate . fromEnum) "FG"
 
+  -- Dennis de Champeaux page 81:
+  -- Substitution:                     Equivalence Classes:
+  --   x1 ->x1                          11:P--7:P
+  --   x2 ->h(x1, x1)                   y3--x3--10:h(y2,y2)--3:h(x2,x2)
+  --   x3 ->h(h(x1, x1), h(x1, x1))     y2--9:h(y1,y1)
+  --   y1 ->x1                          x2--1:h(x1,x1)
+  --   y2 ->h(x1, x1)                   x1--y1
+  --   y3 ->h(h(x1, x1), h(x1, x1))
+  2 -> (nVar, 6, (IFunc p [IFunc h [IVar x1, IVar x1],
+                    IFunc h [IVar x2, IVar x2],
+                    IVar y2,
+                    IVar y3,
+                    IVar x3],
+                  IFunc p [IVar x2,
+                    IVar x3,
+                    IFunc h [IVar y1, IVar y1],
+                    IFunc h [IVar y2, IVar y2],
+                    IVar y3]) )
+    where
+      [x1,x2,x3,y1,y2,y3,nVar] = [0..6]
+      [h,p] = map (negate . fromEnum) "HP"
+        
+  -- Dennis de Champeaux page 87:
+  --   x = g(g(a))
+  --   y = g(a)
+  --   z = a
+  3 -> (nVar, 8, (IFunc p [IVar x, IVar x, IVar x],
+                  IFunc p [IFunc g [IFunc g [IFunc a []]],
+                           IFunc g [IFunc g [IVar z]],
+                           IFunc g [IVar y]] ) )
+    where
+      [x,y,z,nVar] = [0..3]
+      [a,g,p] = map (negate . fromEnum) "AGP"
+
+  -- Example 2 from Paterson Wegmann, 1976
+  -- Expected result: occurence check failed
+  4 -> (nVar, 1, (IVar x1, IFunc g [IVar x1]) )  
+    where
+      [x1,nVar] = [0..1]
+      [g] = map (negate . fromEnum) "G"
+                
+  -- Jens 12.01.2020
+  5 -> (nVar, 3, (IFunc f [IVar x1], IFunc f [IFunc f [IVar x1]]))
+    where
+      [x1,nVar] = [0..1]
+      [f] = map (negate . fromEnum) "F"
+
+  _ -> error $ "assert Failed! getTestCaseI " ++ show no
+  
+
+
+-- ****************************************************************************
 getTestCaseIN :: Int -> Int -> ITask -- (Int,Int,(IExpr, IExpr))
 getTestCaseIN no n = case no of
   0 -> (n+1, n+2,((IFunc e [(IFunc f [varx i, varx i]) | i <- [0..n-1] ]),
         (IFunc e [varx i | i <- [1..n] ])))
-    where
-        (e,f) = both (negate . fromEnum) ('E', 'F')
+  -- Mueller page 39
+  1 -> (n+1, n+2, (IFunc f [varx i | i <- [1..n]],
+                   IFunc f [(IFunc g [varx i, varx i]) | i <- [0..n-1]]) )
+
+  -- Mueller page 40
+  2 -> (n+1, 2*n+6,
+        (IFunc f [(IFunc p [varx i | i <-[1..n]]),
+                  (IFunc q [varx i | i <-[1..n]])],
+         IFunc f [(IFunc p [(IFunc g [varx i, varx i]) | i <- [0..n-1]]),
+                  (IFunc q [(IFunc g [varx i, varx i]) | i <- [0..n-1]])]) )
+                      
+  -- Mueller page 41 - not unificable due to different function symbols
+  3 -> (n, n+3, (IFunc f $ [varx i | i<-[1..n-1]] ++ [IFunc h []],
+                 IFunc f [(IFunc g [varx i, varx i]) | i <- [0..n-1]]) )
+                      
+  -- Mueller page 42 - not unificable due to failed occurence check
+  4 -> (nVar, n+2, (IFunc f [IVar x, funcGN n [IVar x], IVar x],
+                    IFunc f [funcGN n [IVar y], IVar y, IVar y]) )
+   where [x,y,nVar] = [0..2]                      
+  -- Mueller page 43 - not unificable due to different function symbols
+  5 -> (n+1, n+2, (IFunc f [varx i | i <- [1..n]],
+                   IFunc h [(IFunc g [varx i, varx i]) | i <- [0..n-1]]) )
+
+  -- unificable
+  6 -> (nVar, 2*n+2, (IFunc f [funcGN n [IVar x]],
+                      IFunc f [funcGN n [IVar y]]) )
+   where [x,y,nVar] = [0..2]                      
+                      
   _ -> error $ "assert Failed! getTestCaseIN " ++ show n
   where
     varx i = IVar i
+    [e,f,g,h,p,q] = map (negate . fromEnum) ("EFGHPQ")
+    funcGN :: Int -> [IExpr] -> IExpr
+    funcGN i childs
+      | i == 1 = (IFunc g childs)
+      | otherwise = (IFunc g [ funcGN (i-1) childs ])
+      
