@@ -25,12 +25,12 @@ main = do
     
     ["dbg"] -> do
       
-      let task@(nVar,_,_) = getTestCaseIN 0 1000000
+      let task@(nVar,_,_) = getTestCaseI 6
       
 --      let dag = uncurry3 makeDag task
 --      putStrLn $ makeDot nVar dag
-
-      putStrLn . show .  runPW $ task
+      putStrLn . show  $ task
+      putStrLn . show . runPW $ task
       
     _ ->  defaultMain [
             bgroupAux "makedag" dagInfoT nList,
@@ -38,6 +38,7 @@ main = do
             bgroupAux "nonordered subs" nonordSubs nList,
             bgroupAux "resCheck" resCheck nList            
             ]
+          
                    
         where
           task = getTestCaseIN 0
@@ -45,7 +46,7 @@ main = do
           ordSubs = iunify . task
           nonordSubs = mapRight makeRefMap . iunify . task
           resCheck = runPW . task
-          nList = [10,100,1000,1000,100000]
+          nList = [1..20]
      
 -- creates benchmark
 -- the function is applied to testCases the size of different n

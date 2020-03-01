@@ -60,7 +60,7 @@ data IExpr = IVar !Int
 
 -- ****************************************************************************
 -- Dag Types
-data Dag = Dag (TermMap, ParMap)
+data Dag = Dag TermMap ParMap
   deriving (Eq, Show, Generic)
 instance NFData Dag
 
@@ -109,7 +109,7 @@ makeDag  nVar nTerm (exprA, exprB)= ST.runST $ do
   (maxNum, _) <- makeDagAux nVar termMap (nVar, []) (IFunc (nVar + nTerm) [exprA, exprB])
   termMapF <- VB.unsafeFreeze termMap
   let pNodes = getParentNodes termMapF nVar nTerm
-  return $ Dag (termMapF,pNodes)
+  return $ Dag termMapF pNodes
 
 -- input: IExpr (next free Fun number,
 -- sibling list containing knots which have the same parent as this IExpr, termMap)
@@ -132,7 +132,7 @@ makeDagAux nVar termMap (nexNum, siblings) (IFunc funNum sonS) = do
 -- Dot generating
 -- genereates dot file contents to display dag
 makeDot :: Int -> Dag -> String
-makeDot nVar (Dag (termMap, _))  =
+makeDot nVar (Dag termMap _)  =
   strHead ++ (concat.VB.toList.VB.imap (makeDotKnot nVar) .
               (VB.++) (VB.replicate nVar (XTerm 0 [])) $ termMap) ++ "}"
   where
@@ -177,7 +177,7 @@ type OrdVar = [(Int, Int)]
 finish :: forall s . (VBM.MVector s (Maybe Int), VBM.MVector s Bool,
           VBM.MVector s [Int]) -> Int -> Dag -> OrdVar -> Int -> ST s (OrdVar)
 finish infoData0@(varMap0, finMap0, _) nVar
-       dag@(Dag (termMap, parMap)) ordVar0 r = do
+       dag@(Dag termMap parMap) ordVar0 r = do
   rFin <- (VBM.unsafeRead) finMap0 r
   if rFin -- already processed
   then return  ordVar0 
@@ -214,6 +214,11 @@ finish infoData0@(varMap0, finMap0, _) nVar
             mapM_ (setLink linkMap2) sonPairS
             VBM.write finMap2 s True 
             return ordVar3
+              where -- todo add zip'
+                zip' :: [Int] -> [Int] -> [(Int,Int)]
+                zip' (a:as) (b:bs) = (a,b): zip' as bs
+                zip' [] [] = []
+                zip' _ _ = error "different number of Parameters for the same function"
         -- s is var; add s to ordVar
           (False, False) -> do
             VBM.write finMap2 s True  
@@ -313,6 +318,28 @@ makeRefMap ordSubs = ST.runST $ do
 
 
 -- ****************************************************************************
+-- UTerm to IExpr
+
+{-
+toIExp :: (UTerm t s v, UTerm t s v) -> (IExpr,IExpr)
+toIExp =
+  where
+    aux :: (Int, Int, HMap v Int, HMap s Int, IExpr) -> (UTerm t s v)
+      -> (HMap v Int, HMap s Int, IExpr)
+    aux (nextVar, nextFun, vMap, sMap, iEx) uTerm =
+      case getSym uTerm of
+        Left  name -> case HMap.lookup name vMap of
+          Nothing -> (nextVar+1, nextFun, HMap.insert name nextVar vMap, sMap, IVar nextVar)
+          Just num -> (nextVar, nextFun, vMap, sMap, IVar num)
+        Right name -> case HMap.lookup name of
+          Nothing -> foldl'
+          Just num -> 
+-}
+    
+
+
+
+-- ****************************************************************************
 -- core Functions         
 
 -- XOrdSubs = shared ordered Subs
@@ -365,7 +392,7 @@ checkResult (_,_,task) refMap = uncurry res task
 iunify :: ITask -> Either String IOrdSubs
 iunify task@(nVar,nTerm,_) = 
   let lenTM = nVar + VB.length termMap - 1
-      dag@(Dag (termMap, _)) = uncurry3 makeDag task
+      dag@(Dag termMap _) = uncurry3 makeDag task
   in case pureTry (ST.runST $ do
       -- Initiate Infodata Mutable Vectors
       varMap  <- VBM.replicate (lenTM) Nothing

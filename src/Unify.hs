@@ -28,8 +28,6 @@ instance Show SExpr where
       aux [expr] = show expr
       aux [] = ""
 
-
-
 data OrdSub t s v  = OrdSub [(v, UTerm t s v)]
 
 data NonOrdSub t s v = NonOrdSub [(v, UTerm t s v)]
@@ -58,7 +56,7 @@ class (Foldable t,
        Eq v, Show v) -- Identifier for Variable
       => Unifiable t s v where
   getChilds :: (UTerm t s v) -> [(UTerm t s v)]
-  getSym    :: (UTerm t s v) -> Maybe s
+  getSym    :: (UTerm t s v) -> Either s v
 
 unifyOrdSub :: Unifiable t s v => ((UTerm t s v),(UTerm t s v)) -> Either String (OrdSub t s v)
 unifyOrdSub = undefined
@@ -92,8 +90,8 @@ instance (Show a) => Show (UFun a) where
 instance  Unifiable UFun String String where
   getChilds (UTerm _ (UFun childS))  = childS
   getChilds (UVar _) = []
-  getSym (UTerm funName _) = Just funName
-  getSym (UVar _) = Nothing
+  getSym (UTerm funName _) = Right funName
+  getSym (UVar varName) = Left varName
 
 
 testUTErm0 :: UTerm UFun String String

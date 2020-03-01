@@ -183,6 +183,11 @@ getTestCaseI no = case no of
     where
       [x1,nVar] = [0..1]
       [f] = map (negate . fromEnum) "F"
+  -- Jens 26.02.2020
+  6 -> (nVar, 2, (IFunc f [IVar x1, IVar x2], IFunc f [IVar x1]))
+    where 
+      [x1,x2,nVar] = [0..2]
+      [f] = map (negate . fromEnum) "F"
 
   _ -> error $ "assert Failed! getTestCaseI " ++ show no
   
