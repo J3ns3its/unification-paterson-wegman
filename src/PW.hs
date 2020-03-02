@@ -14,6 +14,7 @@ import qualified Data.IntMap.Strict as IntMap -- testing only
 import qualified Data.HashMap.Strict as HMap  -- testing only
 import qualified Data.Vector                 as VB
 
+
 main :: IO()
 main = do
   args <- System.Environment.getArgs
@@ -25,12 +26,13 @@ main = do
     
     ["dbg"] -> do
       
-      let task@(nVar,_,_) = getTestCaseI 6
+      let task@(nVar,_,_) = getTestCaseI 0
       
---      let dag = uncurry3 makeDag task
---      putStrLn $ makeDot nVar dag
-      putStrLn . show  $ task
-      putStrLn . show . runPW $ task
+      let dag = uncurry3 makeDag task
+      putStrLn $ makeDot nVar dag
+      
+--      putStrLn . show . uncurry3 makeDag $ task
+--      putStrLn . show . runPW $ task      
       
     _ ->  defaultMain [
             bgroupAux "makedag" dagInfoT nList,

@@ -214,7 +214,7 @@ getTestCaseIN no n = case no of
                  IFunc f [(IFunc g [varx i, varx i]) | i <- [0..n-1]]) )
                       
   -- Mueller page 42 - not unificable due to failed occurence check
-  4 -> (nVar, n+2, (IFunc f [IVar x, funcGN n [IVar x], IVar x],
+  4 -> (nVar, 2*n+2, (IFunc f [IVar x, funcGN n [IVar x], IVar x],
                     IFunc f [funcGN n [IVar y], IVar y, IVar y]) )
    where [x,y,nVar] = [0..2]                      
   -- Mueller page 43 - not unificable due to different function symbols
