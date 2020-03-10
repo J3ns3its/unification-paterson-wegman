@@ -38,7 +38,7 @@ main = do
             bgroupAux "makedag" dagInfoT nList,
             bgroupAux "ordered subs" ordSubs nList,
             bgroupAux "nonordered subs" nonordSubs nList,
-            bgroupAux "resCheck" resCheck nList            
+            bgroupAux "resCheck" resCheck nList 
             ]
           
                    
