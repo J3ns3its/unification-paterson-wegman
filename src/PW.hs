@@ -1,18 +1,16 @@
 import TestCases
-import Unify
+-- import Unify
 import IUnify
-
-import qualified Data.Vector                 as VB
-import GHC.Generics (Generic)  -- required for deriving NFData
+-- import GHC.Generics (Generic)  -- required for deriving NFData
 import Control.DeepSeq
 import System.Environment (getArgs)
 import Criterion.Main
-import Data.Tuple.Extra(second,uncurry3)
-import Control.Monad
+-- import Data.Tuple.Extra(second,uncurry3)
+-- import Control.Monad
 import Data.Either.Combinators
-import qualified Data.IntMap.Strict as IntMap -- testing only
-import qualified Data.HashMap.Strict as HMap  -- testing only
-import qualified Data.Vector                 as VB
+-- import qualified Data.IntMap.Strict as IntMap -- testing only
+-- import qualified Data.HashMap.Strict as HMap  -- testing only
+-- import qualified Data.Vector                 as VB
 
 
 main :: IO()
@@ -26,12 +24,12 @@ main = do
     
     ["dbg"] -> do
       
-      let task@(nVar,_,_) = getTestCaseI 0
+      let task@(nVar,_) = getTestCaseI 0
       
-      let dag = uncurry3 makeDag task
+      let dag = uncurry makeTermMap task
       putStrLn $ makeDot nVar dag
       
---      putStrLn . show . uncurry3 makeDag $ task
+--      putStrLn . show . uncurry3 makeTermMap $ task
 --      putStrLn . show . runPW $ task      
       
     _ ->  defaultMain [
@@ -44,9 +42,9 @@ main = do
                    
         where
           task = getTestCaseIN 0
-          dagInfoT = uncurry3 makeDag . task
-          ordSubs = iunify . task
-          nonordSubs = mapRight makeRefMap . iunify . task
+          dagInfoT = uncurry makeTermMap . task
+          ordSubs = uncurry iunify . task
+          nonordSubs = mapRight postProcess . uncurry iunify . task
           resCheck = runPW . task
           nList = [1..20]
      
@@ -90,10 +88,10 @@ doTestEx str shouldRes task = do
 
 -- ****************************************************************************
 
-runPW :: ITask -> Either String RefMap
+runPW :: ITask -> Either String IXNonOrdSubs
 runPW task = either Left doCheck $ subs
   where   
-    subs = mapRight makeRefMap . iunify $ task 
+    subs = mapRight postProcess . uncurry iunify $ task 
     doCheck s =
       if checkResult task s
       then Right s

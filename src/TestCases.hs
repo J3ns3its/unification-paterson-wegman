@@ -1,14 +1,16 @@
 module TestCases (
+  ITask,
   getTestCase,
   getTestCaseN,
   getTestCaseI,
-  getTestCaseIN  
+  getTestCaseIN
   ) where
 import Unify(SExpr(..))
 import IUnify
-import Data.Tuple.Extra(both)
 
--- ****************************************************************************
+type ITask = (Int,(IExpr,IExpr))
+
+ -- ****************************************************************************
 -- Test
 -- ****************************************************************************
 getTestCase :: Int -> (SExpr, SExpr)
@@ -62,6 +64,7 @@ getTestCase no = case no of
   4 -> ( (Var "x1"), (Fun "G" [Var "x1"]) )  
                 
   -- Jens 12.01.2020
+  -- Expected result: occurence check failed  
   5 -> ( Fun "F" [Var "x1"], Fun "F" [Fun "F" [Var "x1"]])
                 
   _ -> error $ "Assert failed! " ++ show no
@@ -122,7 +125,7 @@ getTestCaseI no = case no of
   --  2 ->D(3, 4)
   --  3 ->3
   --  4 ->4
-  0 -> (5,7,((IFunc a [IFunc b [IVar 1], IFunc c [IVar 0, IVar 1]]),
+  0 -> (5,((IFunc a [IFunc b [IVar 1], IFunc c [IVar 0, IVar 1]]),
          (IFunc a [IFunc b [IVar 2],
                     IFunc c [IVar 2, IFunc d [IVar 3, IVar 4]]])))
     where
@@ -131,7 +134,7 @@ getTestCaseI no = case no of
   --   x1 -> G(G(x3)),
   --   x2 -> G(x3)
   --   x3 -> x3
-  1 -> (nVar, 4, (IFunc f [IVar x1, IVar x2],
+  1 -> (nVar, (IFunc f [IVar x1, IVar x2],
                   IFunc f [IFunc g [IVar x2], IFunc g [IVar x3]]) )
     where
       [x1,x2,x3,nVar] = [0..3]
@@ -145,7 +148,7 @@ getTestCaseI no = case no of
   --   y1 ->x1                          x2--1:h(x1,x1)
   --   y2 ->h(x1, x1)                   x1--y1
   --   y3 ->h(h(x1, x1), h(x1, x1))
-  2 -> (nVar, 6, (IFunc p [IFunc h [IVar x1, IVar x1],
+  2 -> (nVar, (IFunc p [IFunc h [IVar x1, IVar x1],
                     IFunc h [IVar x2, IVar x2],
                     IVar y2,
                     IVar y3,
@@ -163,7 +166,7 @@ getTestCaseI no = case no of
   --   x = g(g(a))
   --   y = g(a)
   --   z = a
-  3 -> (nVar, 8, (IFunc p [IVar x, IVar x, IVar x],
+  3 -> (nVar, (IFunc p [IVar x, IVar x, IVar x],
                   IFunc p [IFunc g [IFunc g [IFunc a []]],
                            IFunc g [IFunc g [IVar z]],
                            IFunc g [IVar y]] ) )
@@ -173,18 +176,18 @@ getTestCaseI no = case no of
 
   -- Example 2 from Paterson Wegmann, 1976
   -- Expected result: occurence check failed
-  4 -> (nVar, 1, (IVar x1, IFunc g [IVar x1]) )  
+  4 -> (nVar, (IVar x1, IFunc g [IVar x1]) )  
     where
       [x1,nVar] = [0..1]
       [g] = map (negate . fromEnum) "G"
                 
   -- Jens 12.01.2020
-  5 -> (nVar, 3, (IFunc f [IVar x1], IFunc f [IFunc f [IVar x1]]))
+  5 -> (nVar, (IFunc f [IVar x1], IFunc f [IFunc f [IVar x1]]))
     where
       [x1,nVar] = [0..1]
       [f] = map (negate . fromEnum) "F"
   -- Jens 26.02.2020
-  6 -> (nVar, 2, (IFunc f [IVar x1, IVar x2], IFunc f [IVar x1]))
+  6 -> (nVar, (IFunc f [IVar x1, IVar x2], IFunc f [IVar x1]))
     where 
       [x1,x2,nVar] = [0..2]
       [f] = map (negate . fromEnum) "F"
@@ -196,33 +199,33 @@ getTestCaseI no = case no of
 -- ****************************************************************************
 getTestCaseIN :: Int -> Int -> ITask -- (Int,Int,(IExpr, IExpr))
 getTestCaseIN no n = case no of
-  0 -> (n+1, n+2,((IFunc e [(IFunc f [varx i, varx i]) | i <- [0..n-1] ]),
+  0 -> (n+1,((IFunc e [(IFunc f [varx i, varx i]) | i <- [0..n-1] ]),
         (IFunc e [varx i | i <- [1..n] ])))
   -- Mueller page 39
-  1 -> (n+1, n+2, (IFunc f [varx i | i <- [1..n]],
+  1 -> (n+1, (IFunc f [varx i | i <- [1..n]],
                    IFunc f [(IFunc g [varx i, varx i]) | i <- [0..n-1]]) )
 
   -- Mueller page 40
-  2 -> (n+1, 2*n+6,
+  2 -> (n+1,
         (IFunc f [(IFunc p [varx i | i <-[1..n]]),
                   (IFunc q [varx i | i <-[1..n]])],
          IFunc f [(IFunc p [(IFunc g [varx i, varx i]) | i <- [0..n-1]]),
                   (IFunc q [(IFunc g [varx i, varx i]) | i <- [0..n-1]])]) )
                       
   -- Mueller page 41 - not unificable due to different function symbols
-  3 -> (n, n+3, (IFunc f $ [varx i | i<-[1..n-1]] ++ [IFunc h []],
+  3 -> (n, (IFunc f $ [varx i | i<-[1..n-1]] ++ [IFunc h []],
                  IFunc f [(IFunc g [varx i, varx i]) | i <- [0..n-1]]) )
                       
   -- Mueller page 42 - not unificable due to failed occurence check
-  4 -> (nVar, 2*n+2, (IFunc f [IVar x, funcGN n [IVar x], IVar x],
+  4 -> (nVar, (IFunc f [IVar x, funcGN n [IVar x], IVar x],
                     IFunc f [funcGN n [IVar y], IVar y, IVar y]) )
    where [x,y,nVar] = [0..2]                      
   -- Mueller page 43 - not unificable due to different function symbols
-  5 -> (n+1, n+2, (IFunc f [varx i | i <- [1..n]],
+  5 -> (n+1, (IFunc f [varx i | i <- [1..n]],
                    IFunc h [(IFunc g [varx i, varx i]) | i <- [0..n-1]]) )
 
   -- unificable
-  6 -> (nVar, 2*n+2, (IFunc f [funcGN n [IVar x]],
+  6 -> (nVar, (IFunc f [funcGN n [IVar x]],
                       IFunc f [funcGN n [IVar y]]) )
    where [x,y,nVar] = [0..2]                      
                       
