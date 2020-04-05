@@ -139,6 +139,9 @@ iunify nVar task =
 
 -- ****************************************************************************  
 -- Note: finMap is iniatialised with False
+-- Central function of PW algo
+-- computes Equivalnece Class of a Representative
+-- Initialising, create stack, do fathers, do sons,
 finish :: forall s . (VM.MVector s Int -- varMap
                      , VM.MVector s Bool  -- finMap
                      , VBM.MVector s [Int]) -- linkMap
@@ -146,7 +149,7 @@ finish :: forall s . (VM.MVector s Int -- varMap
        -> (Int -> XTerm) -- idxTermMap       
        -> (TermMap, VB.Vector [Int]) 
        -> OrdSub 
-       -> Int -- representant
+       -> Int -- representative
        -> ST s (OrdSub)
 finish data0@(varMap0, finMap0, _) nVar idxTermMap
        dag@(_, parMap) ordSub0 r = do
@@ -163,49 +166,41 @@ finish data0@(varMap0, finMap0, _) nVar idxTermMap
     procStack :: forall s . (VM.MVector s Int, VM.MVector s Bool,
                  VBM.MVector s [Int]) -> [Int] -> OrdSub -> ST s OrdSub
     procStack _ [] ordSub1 = return $ ordSub1
-    procStack data1@(varMap1, finMap1, linkMap1) (s:stackS) ordSub1 = do
-      homogenousCheck
+    procStack data1@(varMap1, finMap1, linkMap1) (s:stackS) ordSub1 =
+      --homogenousCheck, error if curNode and fst are Func with different Symbol
+      if s >= nVar && -- if s is Fun, a must be Fun
+      ((termGetName . idxTermMap $ s)  /=
+      (termGetName .  idxTermMap $ r))
+      then throwNoUnifierException r $ "Unifiable: homogenous check failed:"
+           ++ show s ++ " in equivalence class  "++ show r ++ "."
+      else do
       -- Apply finish to fathers of s.
       ordSub2 <- foldM (finish data1 nVar idxTermMap dag) ordSub1 $ (VB.!) parMap s
       -- Process equivalence relation.
       stackOut <- foldM (procLinkAux varMap1) stackS =<< VBM.read linkMap1 s
-      -- Process s and call procStack for new stack content.
-      reduce linkMap1 finMap1 ordSub2 >>= procStack data1 stackOut
-      where
-        -- Check, error if curNode and fst are Functions with a different Symbol
-        homogenousCheck :: ST s ()
-        homogenousCheck = 
-          if s >= nVar && -- if s is Fun, a must be Fun
-          ((termGetName . idxTermMap $ s)  /=
-          (termGetName .  idxTermMap $ r))
-          then throwNoUnifierException r $ "Unifiable: homogenous check failed:"
-               ++ show s ++ " in equivalence class  "++ show r ++ "."
-          else return ()
-        -- Term
-        reduce :: forall s .
-          VBM.MVector s [Int] -> VM.MVector s Bool -> OrdSub ->  ST s OrdSub
-        reduce linkMap2 finMap2 ordSub3 = 
-          -- if s is a function, r must be a function
-          case (s == r, s >= nVar) of
-        -- r musn't be set Finished here 
-          (True, _) -> return ordSub3
+      -- Termreduction/variable elimination for s and r
+      -- if s is a function, r must be a function
+      case (s == r, s >= nVar) of
+      -- r musn't be set Finished here 
+        (True, _) -> do procStack data1 stackOut ordSub2
         -- s is fun -> create equi relation in coresponding sons of s and r
-          (False, True) -> do 
-            let sonPairS = uncurry zip . both (termGetSonS . idxTermMap) $ (s,r)
-            mapM_ (setLink linkMap2) sonPairS
-            VM.write finMap2 s True 
-            return ordSub3
-              where -- todo add zip'
-                zip' :: [Int] -> [Int] -> [(Int,Int)]
-                zip' (a:as) (b:bs) = (a,b): zip' as bs
-                zip' [] [] = []
-                zip' _ _ = throwNoUnifierException r $
-                          "different number of parameters for the same " ++
-                          "function symbol for function r " ++ show r ++ "."
-        -- s is var; add s to ordSub
-          (False, False) -> do
-            VM.write finMap2 s True  
-            return ((s,r):ordSub3)
+        (False, True) -> do
+          let sonPairS = uncurry zip . both (termGetSonS . idxTermMap) $ (s,r)
+          mapM_ (setLink linkMap1) sonPairS
+          VM.write finMap1 s True 
+          procStack data1 stackOut ordSub2
+            where -- todo add zip'
+              zip' :: [Int] -> [Int] -> [(Int,Int)]
+              zip' (a:as) (b:bs) = (a,b): zip' as bs
+              zip' [] [] = []
+              zip' _ _ = throwNoUnifierException r $
+                        "different number of parameters for the same " ++
+                        "function symbol for function r " ++ show r ++ "."
+          -- s is var; add s to ordSub
+        (False, False) -> do
+          VM.write finMap1 s True  
+          procStack data1 stackOut ((s,r):ordSub2)
+         -- Process s and call procStack for new stack content. -}
      -- process link of s, add r to eqCls and linked Node to Stack 
     procLinkAux :: forall s . VM.MVector s Int -> [Int] -> Int -> ST s [Int]
     procLinkAux varMap2 stackS link = do

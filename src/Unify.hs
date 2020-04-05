@@ -1,11 +1,8 @@
 {-# LANGUAGE MultiParamTypeClasses, DeriveFunctor, DeriveFoldable, DeriveTraversable, DeriveGeneric #-}
 {-# LANGUAGE TypeSynonymInstances, FlexibleInstances #-} -- enable String as argument to instance Unifiable.. String.
-module Unify(
-  SExpr(..),
-  XExpr(..),
+module Unify (
   UTerm(..),
-  Unifiable(..),
-  testUTErm1
+  SExpr(..)
 )where
 
 import GHC.Generics (Generic)  -- required for deriving NFData
@@ -27,7 +24,7 @@ instance Show SExpr where
       aux (expr:exprS1@(_:_)) = show expr ++ ", " ++ aux exprS1
       aux [expr] = show expr
       aux [] = ""
-
+{-
 data OrdSub t s v  = OrdSub [(v, UTerm t s v)]
 
 data NonOrdSub t s v = NonOrdSub [(v, UTerm t s v)]
@@ -39,24 +36,7 @@ data SharedSub s v = SharedSub ([(v, XExpr s v)], [(Int, XExpr s v)])
 -- References shared Substitution
 data XExpr s v = XVar v | XRef Int | XFunc s [XExpr s v]
   deriving (Eq, Show)
- 
 
-data UTerm t s v 
-    = UVar !v
-    | UTerm !s (t (UTerm t s v))
-  deriving (Functor, Foldable, Traversable, Generic1)
-
-instance Unifiable t s v => Show (UTerm t s v) where 
-  show (UVar var) = "UVar" ++ show var
-  show uIn@(UTerm fun trav) = "UFun" ++ show fun ++ show (toList trav)
-
-  
-class (Foldable t,
-       Eq s, Show s, -- Identifier for Function
-       Eq v, Show v) -- Identifier for Variable
-      => Unifiable t s v where
-  getChilds :: (UTerm t s v) -> [(UTerm t s v)]
-  getSym    :: (UTerm t s v) -> Either s v
 
 unifyOrdSub :: Unifiable t s v => ((UTerm t s v),(UTerm t s v)) -> Either String (OrdSub t s v)
 unifyOrdSub = undefined
@@ -78,7 +58,22 @@ applyShared = undefined
 
 cmpShared :: Unifiable t s v => ((UTerm t s v), (UTerm t s v)) -> SharedSub s v -> Either String Bool
 cmpShared = undefined
+-}
+data UTerm t s v 
+    = UVar !v
+    | UTerm !s (t (UTerm t s v))
+  deriving (Functor, Foldable, Traversable, Generic1)
 
+class (Foldable t,
+       Eq s, Show s, -- Identifier for Function
+       Eq v, Show v) -- Identifier for Variable
+      => Unifiable t s v where
+  getChilds :: (UTerm t s v) -> [(UTerm t s v)]
+  getSym    :: (UTerm t s v) -> Either s v
+  
+instance Unifiable t s v => Show (UTerm t s v) where 
+  show (UVar var) = "UVar" ++ show var
+  show uIn@(UTerm fun trav) = "UFun" ++ show fun ++ show (toList trav)
 
 data UFun a = UFun [a]
   deriving (Foldable, Generic1)
