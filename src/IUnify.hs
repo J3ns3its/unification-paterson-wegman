@@ -4,11 +4,14 @@
 module IUnify (
   IExpr(..),
   IXNonOrdSubs,
+  IOrdSubs,
   iunify,
   checkResult,
   makeDot,
   makeTermMap,
-  postProcess
+  postProcess,
+  toIExpr,
+  cross
   ) where
 
 import GHC.Generics (Generic)  -- required for deriving NFData
@@ -30,9 +33,14 @@ import qualified Data.Vector.Unboxed         as V
 import qualified Data.Vector.Unboxed.Mutable as VM
 import Data.STRef(STRef, newSTRef, readSTRef, writeSTRef)
 
+
+-- Richard Bird:
+cross :: (a -> c, b -> d) -> (a, b) -> (c, d)
+cross (f, g) (x, y) = (f x, g y)
 
 -- ****************************************************************************
 -- in andere Datei verschieben
+{- 
 instance Show IExpr where
   show (IVar no) = ('x':) $ show no
   show (IFunc no sonS) = name : (aux sonS)
@@ -43,6 +51,7 @@ instance Show IExpr where
       aux (expr:exprS1@(_:_)) = show expr ++ ", " ++ aux exprS1
       aux [expr] = show expr
       aux [] = ""
+-}      
 
 -- ****************************************************************************
 -- Types
@@ -51,7 +60,7 @@ instance Show IExpr where
 -- Var Int must be in the Range of 0 to n, Func Int is positive Int
 data IExpr = IVar !Int
            | IFunc !Int [IExpr]
-           deriving (Eq)
+           deriving (Eq, Show)
 
 -- for use in TermMap
 data XTerm = XTerm {termGetName :: Int,
@@ -282,6 +291,28 @@ makeTermMap  nVar (exprA, exprB) = ST.runST $ do
 
 -- ****************************************************************************
 -- todo beschreibung PostProc
+toIExpr :: IOrdSubs -> [(IExpr, IExpr)]
+toIExpr iOrdSubs = map (cross (IVar, aux)) varMap
+  where
+    nVar = ss_nVar iOrdSubs
+    termMap = ss_termMap iOrdSubs
+    varMap = ss_varMap iOrdSubs
+    idxTermMap :: Int -> XTerm
+    idxTermMap idx = (VB.!) termMap $ idx - nVar
+    aux :: Int -> IExpr
+    aux termIdx =
+      case (termIdx < nVar,idxTermMap termIdx) of
+        (True,_) -> (IVar termIdx)
+        (False, (XTerm name sonS)) -> IFunc name $ map aux sonS
+{-
+sharedToIExpr :: IXNonOrdSubs -> [(IExpr, IExpr)]
+sharedToIExpr xSubs = zip (map IVar [0..]) . map aux . VB.toList . VB.take nVar $ xSubs
+  where
+    aux :: IXExpr -> IExpr
+    aux (IXVar varNum) = IVar varNum
+    aux (IXRef refNum) = aux . (VB.!) xSubs $ refNum
+    aux (IXFunc funNum sonS) = IFunc funNum $ map aux sonS
+-}
 postProcess :: IOrdSubs -> IXNonOrdSubs
 postProcess ordSubs = ST.runST $ do
   refMap <- VBM.replicate (nVar + VB.length termMap) (IXRef (-1))--initialising
@@ -326,25 +357,6 @@ postProcess ordSubs = ST.runST $ do
            =<< (mapM (VBM.read refMapIn) sonS)
           return ()
 
-
--- ****************************************************************************
--- UTerm to IExpr
-
-{-
-toIExp :: (UTerm t s v, UTerm t s v) -> (IExpr,IExpr)
-toIExp =
-  where
-    aux :: (Int, Int, HMap v Int, HMap s Int, IExpr) -> (UTerm t s v)
-      -> (HMap v Int, HMap s Int, IExpr)
-    aux (nextVar, nextFun, vMap, sMap, iEx) uTerm =
-      case getSym uTerm of
-        Left  name -> case HMap.lookup name vMap of
-          Nothing -> (nextVar+1, nextFun, HMap.insert name nextVar vMap, sMap, IVar nextVar)
-          Just num -> (nextVar, nextFun, vMap, sMap, IVar num)
-        Right name -> case HMap.lookup name of
-          Nothing -> foldl'
-          Just num -> 
--}
    
 
 -- ****************************************************************************

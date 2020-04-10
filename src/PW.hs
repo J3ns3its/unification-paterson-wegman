@@ -1,17 +1,17 @@
-import TestCases
--- import Unify
-import IUnify
+
 -- import GHC.Generics (Generic)  -- required for deriving NFData
 import Control.DeepSeq
 import System.Environment (getArgs)
 import Criterion.Main
--- import Data.Tuple.Extra(second,uncurry3)
+import Data.Tuple.Extra(both)
 -- import Control.Monad
 import Data.Either.Combinators
 -- import qualified Data.IntMap.Strict as IntMap -- testing only
 -- import qualified Data.HashMap.Strict as HMap  -- testing only
 -- import qualified Data.Vector                 as VB
-
+import Unify
+import TestCases
+import IUnify
 
 main :: IO()
 main = do
@@ -23,12 +23,15 @@ main = do
     ["regtest"] -> regTest
     
     ["dbg"] -> do
-      
+
+      let task = both sExprToUTerm $ getTestCase 0
+      putStrLn . show . uTermUnify $ task
+{-      
       let task@(nVar,_) = getTestCaseI 0
       
       let dag = uncurry makeTermMap task
       putStrLn $ makeDot nVar dag
-      
+-}      
 --      putStrLn . show . uncurry3 makeTermMap $ task
 --      putStrLn . show . runPW $ task      
       
@@ -77,14 +80,26 @@ regTest = do
   doTestEx "tstN4-1\t" False $ getTestCaseIN 4 1 -- fails due to occurence check 
   doTestEx "tstN5\t" False $ getTestCaseIN 5 4 -- fails due to homogenious check
 
-
+  doUTestEx "UtstN5\t" True $ getTestCase 0 
+  doUTestEx "Utst1\t" True $ getTestCase 1
+  doUTestEx "Utst2\t" True $ getTestCase 2
+  doUTestEx "Utst3\t" True $ getTestCase 3
+  doUTestEx "Utst4\t" False $ getTestCase 4 -- occurence check fails
+  doUTestEx "Utst5\t" False $ getTestCase 5 -- also fails due to occurence check
+  
 doTestEx :: String -> Bool -> ITask -> IO()
 doTestEx str shouldRes task = do
   let testSucess = case shouldRes == (isRight . runPW $  task) of
         True -> "Test Successful"
         False -> "Test Failed"
   putStrLn $ "Regtest " ++ str ++ " : " ++ testSucess
-  
+
+doUTestEx :: String -> Bool -> (SExpr,SExpr) -> IO()
+doUTestEx str shouldRes task = do
+  let testSucess = case shouldRes == (isRight . uTermUnify . both sExprToUTerm $ task) of
+        True -> "Test Successful"
+        False -> "Test Failed"
+  putStrLn $ "Regtest " ++ str ++ " : " ++ testSucess  
 
 -- ****************************************************************************
 
