@@ -3,7 +3,7 @@
 import Control.DeepSeq
 import System.Environment (getArgs)
 import Criterion.Main
-import Data.Tuple.Extra(both)
+import Data.Tuple.Extra(both, second)
 -- import Control.Monad
 import Data.Either.Combinators
 -- import qualified Data.IntMap.Strict as IntMap -- testing only
@@ -18,36 +18,30 @@ main = do
   args <- System.Environment.getArgs
   case args of
     ["?"] -> putStrLn $ "Help for non-criterion command line:\n" ++
-             "dbg - run current debug test case\n"
+             "dbg - run current debug test case\n" ++
+             "regtest - run regression tests\n"
 
     ["regtest"] -> regTest
     
     ["dbg"] -> do
 
       let task = both sExprToUTerm $ getTestCase 0
-      putStrLn . show . uTermUnify $ task
-{-      
-      let task@(nVar,_) = getTestCaseI 0
-      
-      let dag = uncurry makeTermMap task
-      putStrLn $ makeDot nVar dag
--}      
---      putStrLn . show . uncurry3 makeTermMap $ task
---      putStrLn . show . runPW $ task      
-      
+      putStrLn . show . mapRight (map $ second uTermToSExpr) . utUnify $ task
+
+--      let task@(nVar,_) = getTestCaseI 0
+--      putStrLn . show . runPW $ task
+--      putStrLn . uncurry makeDot $ task
     _ ->  defaultMain [
             bgroupAux "makedag" dagInfoT nList,
-            bgroupAux "ordered subs" ordSubs nList,
-            bgroupAux "nonordered subs" nonordSubs nList,
+            bgroupAux "ordered sub" ordSub nList,
+            bgroupAux "nonordered sub" nonordSub nList,
             bgroupAux "resCheck" resCheck nList 
             ]
-          
-                   
         where
           task = getTestCaseIN 0
           dagInfoT = uncurry makeTermMap . task
-          ordSubs = uncurry iunify . task
-          nonordSubs = mapRight postProcess . uncurry iunify . task
+          ordSub = uncurry iunify . task
+          nonordSub = mapRight iPostProcess . uncurry iunify . task
           resCheck = runPW . task
           nList = [1..20]
      
@@ -96,19 +90,19 @@ doTestEx str shouldRes task = do
 
 doUTestEx :: String -> Bool -> (SExpr,SExpr) -> IO()
 doUTestEx str shouldRes task = do
-  let testSucess = case shouldRes == (isRight . uTermUnify . both sExprToUTerm $ task) of
+  let testSucess = case shouldRes == (isRight . utUnify . both sExprToUTerm $ task) of
         True -> "Test Successful"
         False -> "Test Failed"
   putStrLn $ "Regtest " ++ str ++ " : " ++ testSucess  
 
 -- ****************************************************************************
 
-runPW :: ITask -> Either String IXNonOrdSubs
-runPW task = either Left doCheck $ subs
+runPW :: ITask -> Either String IXNonOrdSub
+runPW task@(_, exprPair) = either Left doCheck $ sub
   where   
-    subs = mapRight postProcess . uncurry iunify $ task 
+    sub = mapRight iPostProcess . uncurry iunify $ task 
     doCheck s =
-      if checkResult task s
+      if iEquiv s exprPair
       then Right s
       else Left $ "Solution Check failed. Computed result: " ++ show s
 

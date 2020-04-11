@@ -5,7 +5,8 @@ module Unify (
   IExpr(..),
   SExpr(..),
   sExprToUTerm,
-  uTermUnify
+  uTermToSExpr,
+  utUnify
 )where
 
 import GHC.Generics (Generic)  -- required for deriving NFData
@@ -26,6 +27,9 @@ import Debug.Trace
 
 import IUnify
 
+-- Richard Bird:
+cross :: (a -> c, b -> d) -> (a, b) -> (c, d)
+cross (f, g) (x, y) = (f x, g y)
 
 -- ****************************************************************************
 -- SExpr
@@ -105,23 +109,26 @@ instance Unifiable t s v => Show (UTerm t s v) where
   show (UVar var) = "UVar" ++ show var
   show uIn@(UTerm fun trav) = "UFun" ++ show fun ++ show (toList trav)
 
+type UTOrdSub t s v = [(v, UTerm t s v)]
+
 
 -- ****************************************************************************
 -- UTerm to IExpr
 --unify :: (Unifiable t s v) => (UTerm t s v, UTerm t s v) -> (UTerm t s v, UTerm t s v)
 
-uTermUnify :: (Unifiable t s v) => (UTerm t s v, UTerm t s v)
-  -> Either String [(UTerm t s v, UTerm t s v)]
-uTermUnify (termA, termB) =
+utUnify :: (Unifiable t s v) => (UTerm t s v, UTerm t s v)
+  -> Either String (UTOrdSub t s v)
+utUnify (termA, termB) =
   let ((iExprA,iExprB),bindState) =
         flip runState (0, Map.empty, 0 ,Map.empty) $ do 
         iA <- uTermToIExpr termA
         iB <- uTermToIExpr termB
         return (iA,iB)
-  in mapRight (map $ both (iSubsToUSubs (makeInversSymbolMap bindState,
-                                         makeInversVarMap bindState))) .
-     mapRight toIExpr . iunify (ibs_nVar bindState) $ (iExprA ,iExprB)
-    
+      invSymMap = makeInversSymbolMap bindState
+      invVarMap = makeInversVarMap bindState
+  in mapRight (map $ cross (intToUSub invVarMap, iExprToUTerm (invSymMap,invVarMap))) . 
+     mapRight ixOrdSubToI . iunify (ibs_nVar bindState) $ (iExprA ,iExprB)
+     
 uTermToIExpr :: (Unifiable t s v) => (UTerm t s v) -> (IBindingMonad s v) (IExpr)
 uTermToIExpr uTerm =
 -- if trace ("uTermToIExpr uTerm: " ++ (show (getSym uTerm)) ++ " sons: " ++ (show $ getChilds uTerm)) False then undefined else 
@@ -131,10 +138,13 @@ uTermToIExpr uTerm =
       getSymbolNo symName >>= return . (flip IFunc symSon)
     Right varName -> getVarNo varName >>= return . IVar
 
-iSubsToUSubs :: (Unifiable t s v) => (IntMap s, IntMap v) -> IExpr -> (UTerm t s v)
-iSubsToUSubs (_, varMap) (IVar varNum) = UVar $ (IntMap.!) varMap varNum
-iSubsToUSubs mapIn@(symMap,_) (IFunc funNum sonS) =
-  makeFun ((IntMap.!) symMap funNum,map (iSubsToUSubs mapIn) $ sonS)
+--intToUSub :: (Unifiable t s v) => (IntMap s) -> Int -> s
+intToUSub varMap varNum = (IntMap.!) varMap varNum
+
+iExprToUTerm :: (Unifiable t s v) => (IntMap s, IntMap v) -> IExpr -> (UTerm t s v)
+iExprToUTerm (_, varMap) (IVar varNum) = UVar $ (IntMap.!) varMap varNum
+iExprToUTerm mapIn@(symMap,_) (IFunc funNum sonS) =
+  makeFun ((IntMap.!) symMap funNum,map (iExprToUTerm mapIn) $ sonS)
 
 -- ****************************************************************************
 -- sexpr implementation of UTerm
@@ -155,27 +165,20 @@ sExprToUTerm :: SExpr -> UTerm UFun String String
 sExprToUTerm (Fun funName sonS) = UTerm funName $ UFun $ map sExprToUTerm sonS
 sExprToUTerm (Var varName) = UVar varName
 
-uTermToSExpr :: UTerm UFun String String -> SExpr
+uTermToSExpr :: (UTerm UFun String String) -> SExpr
 uTermToSExpr uTerm =
   case getSym uTerm of
     Right varName -> Var varName
     Left funName -> Fun funName $ map uTermToSExpr $ getChilds uTerm
 
 -- ****************************************************************************
+{-
+type UTNonOrdSub t s v = [(v, UTerm t s v)]
 
-data OrdSub t s v  = OrdSub [(v, UTerm t s v)]
-
-data NonOrdSub t s v = NonOrdSub [(v, UTerm t s v)]
-
--- First Element are Subs from v to Either a Variable or a Pointer to Function
+-- First Element are Sub from v to Either a Variable or a Pointer to Function
 -- second Element is list of Function Idx and the Function itself
 data SharedSub s v = SharedSub ([(v, XExpr s v)], [(Int, XExpr s v)])
 
--- References shared Substitution
-data XExpr s v = XVar v | XRef Int | XFunc s [XExpr s v]
-  deriving (Eq, Show)
-
-{-
 unifyShared :: Unifiable t s v => ((UTerm t s v),(UTerm t s v)) -> Either String (SharedSub s v)
 unifyShared = undefined
 
