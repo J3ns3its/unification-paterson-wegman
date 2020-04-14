@@ -1,17 +1,18 @@
-
 -- import GHC.Generics (Generic)  -- required for deriving NFData
 import Control.DeepSeq
 import System.Environment (getArgs)
 import Criterion.Main
-import Data.Tuple.Extra(both, second)
+import Data.Tuple.Extra(both, second, uncurry3)
 -- import Control.Monad
 import Data.Either.Combinators
 -- import qualified Data.IntMap.Strict as IntMap -- testing only
 -- import qualified Data.HashMap.Strict as HMap  -- testing only
 -- import qualified Data.Vector                 as VB
-import Unify
-import TestCases
+
 import IUnify
+import UTerm
+import ExampleUTerm
+import TestCases
 
 main :: IO()
 main = do
@@ -25,12 +26,12 @@ main = do
     
     ["dbg"] -> do
 
-      let task = both sExprToUTerm $ getTestCase 0
-      putStrLn . show . mapRight (map $ second uTermToSExpr) . utUnify $ task
+--      let task = both sExprToUTerm $ getTestCase 0
+--      putStrLn . show . mapRight (map $ second uTermToSExpr) . utUnify $ task
 
---      let task@(nVar,_) = getTestCaseI 0
+      let task@(nVar,_,_) = getTestCaseI 0
 --      putStrLn . show . runPW $ task
---      putStrLn . uncurry makeDot $ task
+      putStrLn . uncurry3 makeDot $ task
     _ ->  defaultMain [
             bgroupAux "makedag" dagInfoT nList,
             bgroupAux "ordered sub" ordSub nList,
@@ -39,9 +40,9 @@ main = do
             ]
         where
           task = getTestCaseIN 0
-          dagInfoT = uncurry makeTermMap . task
-          ordSub = uncurry iunify . task
-          nonordSub = mapRight iPostProcess . uncurry iunify . task
+          dagInfoT = uncurry3 makeTermMap . task
+          ordSub = uncurry3 iunify . task
+          nonordSub = mapRight iPostProcess . uncurry3 iunify . task
           resCheck = runPW . task
           nList = [1..20]
      
@@ -90,7 +91,7 @@ doTestEx str shouldRes task = do
 
 doUTestEx :: String -> Bool -> (SExpr,SExpr) -> IO()
 doUTestEx str shouldRes task = do
-  let testSucess = case shouldRes == (isRight . utUnify . both sExprToUTerm $ task) of
+  let testSucess = case shouldRes == (isRight . uncurry utUnify . both sExprToUTerm $ task) of
         True -> "Test Successful"
         False -> "Test Failed"
   putStrLn $ "Regtest " ++ str ++ " : " ++ testSucess  
@@ -98,11 +99,11 @@ doUTestEx str shouldRes task = do
 -- ****************************************************************************
 
 runPW :: ITask -> Either String IXNonOrdSub
-runPW task@(_, exprPair) = either Left doCheck $ sub
+runPW task@(_, exprA, exprB) = either Left doCheck $ sub
   where   
-    sub = mapRight iPostProcess . uncurry iunify $ task 
+    sub = mapRight iPostProcess . uncurry3 iunify $ task 
     doCheck s =
-      if iEquiv s exprPair
+      if iEquiv s exprA exprB
       then Right s
       else Left $ "Solution Check failed. Computed result: " ++ show s
 

@@ -28,23 +28,7 @@ import qualified Data.Vector.Mutable         as VBM
 import qualified Data.Vector.Unboxed         as V
 import qualified Data.Vector.Unboxed.Mutable as VM
 import Data.STRef(STRef, newSTRef, readSTRef, writeSTRef)
-
-
-
--- ****************************************************************************
--- in andere Datei verschieben
-{- 
-instance Show IExpr where
-  show (IVar no) = ('x':) $ show no
-  show (IFunc no sonS) = name : (aux sonS)
-    where
-      name :: Char
-      name = (toEnum . negate $ no) 
-      aux :: [IExpr] -> String
-      aux (expr:exprS1@(_:_)) = show expr ++ ", " ++ aux exprS1
-      aux [expr] = show expr
-      aux [] = ""
--}      
+     
 
 -- ****************************************************************************
 -- Types
@@ -55,20 +39,23 @@ data IExpr = IVar !Int
            | IFunc !Int [IExpr]
            deriving (Eq, Show)
 
--- for use in TermMap
+type IOrdSub = [(Int, IExpr)]
+
+type TermMap = VB.Vector XTerm
+-- exclusivly for use in TermMap
 data XTerm = XTerm {termGetName :: Int,
                     termGetSonS :: [Int]}
   deriving (Eq, Show, Generic)
 instance NFData XTerm
 
-type TermMap = VB.Vector XTerm
+-- intern ordered Subtitution 
+-- only reduce can add to this type
+type VarMap = [({-varNo-}Int, {-var & termNo-} Int)]
 
 -- 0 to nVar -1 Entries either Cotain IXVar or IXRef
 -- Ref of IExpr refers to Vector index of A IXFunc starting at nVar
 -- IXFunc Paramters are either IXVar or IXRef, never IXFunc
 type IXNonOrdSub = VB.Vector IXExpr
-
-type IOrdSub = [(Int, IExpr)]
 
 data IXExpr = IXVar Int -- IExpr Value
             | IXRef Int -- IXNonOrdSub reference Value
@@ -76,21 +63,17 @@ data IXExpr = IXVar Int -- IExpr Value
   deriving (Eq, Show, Generic)                                          
 instance NFData IXExpr
 
--- intern ordered Subtitution 
--- only reduce can add to this type
-type VarMap = [({-varNo-}Int, {-var & termNo-} Int)]
-
 -- Note: For variables and functions a unique number space is used. The
 -- indexes 0..nVar-1  refert to the variables with the corresponding number
 -- and the indexes nVar..nVar+nFunc-1 to terms
 data IXOrdSub = IXOrdSub {
-  ixosnVar :: Int,
+  ixos_nVar :: Int,
   -- nVar entries. Index is Varidx, maps to varNo or funcNo
-  ixosvarMap :: VarMap,
+  ixos_varMap :: VarMap,
   -- Eqivalence class  
-  ixoseqCls :: V.Vector Int,
+  ixos_eqCls :: V.Vector Int,
   -- nTerm entries:
-  ixostermMap :: VB.Vector XTerm
+  ixos_termMap :: TermMap
  } deriving (Eq, Show, Generic)
 instance NFData IXOrdSub
 
@@ -109,26 +92,27 @@ throwNoUnifierException idx str =
 -- Boiler plate  
 -- ****************************************************************************
 -- core Functions         
-iunify :: Int -> (IExpr,IExpr) -> Either String IXOrdSub
-iunify nVar task = 
-  let (lft, rgt, termMap) = makeTermMap nVar task
+iunify :: Int -> IExpr -> IExpr -> Either String IXOrdSub
+iunify nVar exprA exprB = 
+  let (lft, rgt, termMap) = makeTermMap nVar exprA exprB
       lenTM = nVar + (VB.length termMap)
       pNodes = getParentMap termMap nVar
       --idxTermMap :: Int -> XTerm
       idxTermMap = (\y -> (VB.!) termMap $ y - nVar)
   in case pureTry (ST.runST $ do
     -- Initiate Data Mutable Vectors
-    -- Initalisation with Int instead of Nothing, so unboxed vector can be used                      
+    -- Initalisation with Int instead of Nothing, so unboxed vector can be used                     
       varMap  <- VM.replicate (lenTM) (-1) 
       finMap  <- VM.replicate (lenTM) False 
       linkMap <- VBM.replicate (lenTM) []
       -- lft, rgt are the roots of the two expr trees
       setLink linkMap (lft, rgt) -- Creates undirected edge between two roots
       -- call finish first for Func Nodes
-      ordSub <- foldM (finish (varMap, finMap, linkMap) nVar idxTermMap (termMap, pNodes))
+      ordSub <- foldM (finish (varMap, finMap, linkMap)
+                       nVar idxTermMap (termMap, pNodes))
                 [] [(lenTM-1),(lenTM-2)..0] 
       varMapF <- V.unsafeFreeze $ VM.take nVar varMap
-      return (ordSub, varMapF)
+      return (reverse ordSub, varMapF)
       ) of
     Left e -> case fromException e of
       Just (UnifyException text) -> Left text
@@ -167,7 +151,7 @@ finish data0@(varMap0, finMap0, _) nVar idxTermMap
                  VBM.MVector s [Int]) -> [Int] -> VarMap -> ST s VarMap
     procStack _ [] ordSub1 = return $ ordSub1
     procStack data1@(varMap1, finMap1, linkMap1) (s:stackS) ordSub1 =
-      --homogenousCheck, error if curNode and fst are Func with different Symbol
+      --homogenousCheck, error if curNode and fst have different Func Symbol
       if s >= nVar && -- if s is Fun, a must be Fun
         ((termGetName . idxTermMap $ s)  /=
         (termGetName .  idxTermMap $ r))
@@ -175,7 +159,8 @@ finish data0@(varMap0, finMap0, _) nVar idxTermMap
            ++ show s ++ " in equivalence class  "++ show r ++ "."
       else do
         -- Apply finish to fathers of s.
-        ordSub2 <- foldM (finish data1 nVar idxTermMap dag) ordSub1 $ (VB.!) parMap s
+        ordSub2 <-
+          foldM (finish data1 nVar idxTermMap dag) ordSub1 $ (VB.!) parMap s
         -- Process equivalence relation.
         stackOut <- foldM (procLinkAux varMap1) stackS =<< VBM.read linkMap1 s
         -- Termreduction/variable elimination for s and r
@@ -211,17 +196,16 @@ finish data0@(varMap0, finMap0, _) nVar idxTermMap
         setEqClsAndCheck varMap2 link r
         return $ ((link:stackS))
 
-
+-- parentMap contains indices for parent nodes in dag
 getParentMap :: TermMap -> Int -> VB.Vector [Int]
 getParentMap termMap nVar = ST.runST $ do
   pMapM <- VBM.replicate (nVar + VB.length termMap) []
   VB.imapM_ (aux pMapM) termMap
-  VB.unsafeFreeze pMapM
-  
+  VB.unsafeFreeze pMapM  
   where
     -- aux :: forall s . VBM.MVector s [Int] -> Int -> XExpr -> ST.ST s ()
-    aux pNodes idx (XTerm _ childS) =
-      mapM_ (VBM.modify pNodes (idx+nVar:)) childS
+    aux pNodes idx (XTerm _ sonS) =
+      mapM_ (VBM.modify pNodes (idx+nVar:)) sonS
 
 
 -- ****************************************************************************
@@ -233,7 +217,8 @@ setEqClsAndCheck :: forall s . VM.MVector s Int -> Int -> Int -> ST s ()
 setEqClsAndCheck varMap idx eqClsIn = do
   idxEq <- (VM.read) varMap idx
   CC.when (idxEq >= 0) $
-    throwNoUnifierException idx "setEqClsAndCheck: no unificator: Pointer is not Null"
+    throwNoUnifierException idx
+      "setEqClsAndCheck: no unificator: Pointer is not Null"
   -- new eqCls is added for node
   VM.write varMap idx eqClsIn
   return $ ()
@@ -247,8 +232,9 @@ setLink linkMap (k1, k2) = do {aux k1 k2; aux k2 k1; return ()}
 
 -- ****************************************************************************
 -- Returns indices of root nodes and termMap.
-makeTermMap :: Int -> (IExpr, IExpr) -> (Int, Int, TermMap)
-makeTermMap  nVar (exprA, exprB) = ST.runST $ do
+-- termTap Represent DAG-Function nodes with Func Number and Son indices.
+makeTermMap :: Int -> IExpr -> IExpr -> (Int, Int, TermMap)
+makeTermMap  nVar exprA exprB = ST.runST $ do
   stTermNr <- newSTRef 0
   let nTerm = (cntFunc exprB) + (cntFunc exprA)
   termMap <- VBM.replicate (nTerm) (XTerm (-1) [])
@@ -281,9 +267,9 @@ makeTermMap  nVar (exprA, exprB) = ST.runST $ do
 ixOrdSubToI :: IXOrdSub -> IOrdSub
 ixOrdSubToI iOrdSub = map (second aux) varMap
   where
-    nVar = ixosnVar iOrdSub
-    termMap = ixostermMap iOrdSub
-    varMap = ixosvarMap iOrdSub
+    nVar = ixos_nVar iOrdSub
+    termMap = ixos_termMap iOrdSub
+    varMap = ixos_varMap iOrdSub
     idxTermMap :: Int -> XTerm
     idxTermMap idx = (VB.!) termMap $ idx - nVar
     aux :: Int -> IExpr
@@ -300,16 +286,17 @@ sharedToIExpr xSub = zip (map IVar [0..]) . map aux . VB.toList . VB.take nVar $
     aux (IXRef refNum) = aux . (VB.!) xSub $ refNum
     aux (IXFunc funNum sonS) = IFunc funNum $ map aux sonS
 -}
--- todo beschreibung PostProc
+
+-- called for result of iUnify
 iPostProcess :: IXOrdSub -> IXNonOrdSub
 iPostProcess ordSub = ST.runST $ do
-  refMap <- VBM.replicate (nVar + VB.length termMap) (IXRef (-1)) --initialising
+  refMap <- VBM.replicate (nVar + VB.length termMap) (IXRef (-1)) --init
   V.imapM_ (addRef refMap) varMap
   VB.unsafeFreeze refMap
   where
-    nVar = ixosnVar ordSub
-    termMap = ixostermMap ordSub
-    varMap = ixoseqCls ordSub
+    nVar = ixos_nVar ordSub
+    termMap = ixos_termMap ordSub
+    varMap = ixos_eqCls ordSub
     idxTermMap :: Int -> XTerm
     idxTermMap idx = (VB.!) termMap $ idx - nVar
     -- adds node to RefMap, recursive Calls for Nodes in Subtitution
@@ -341,13 +328,13 @@ iPostProcess ordSub = ST.runST $ do
    
 
 -- ****************************************************************************
-iEquiv :: IXNonOrdSub -> (IExpr,IExpr) -> Bool
-iEquiv refMap task = uncurry res task
+iEquiv :: IXNonOrdSub -> IExpr -> IExpr -> Bool
+iEquiv refMap exprA exprB = res exprA exprB
   where
     -- compare sons if function numbers are equal, works for IExpr and IXExpr
     -- checkSon :: (a -> a -> Bool) -> 
-    checkSon fun noA sonA noB sonB | noA /= noB = False
-                                   | otherwise = and $ zipWith fun sonA sonB
+    checkSon fun noA sonA noB sonB =
+      (noA == noB) && (and $ zipWith fun sonA sonB)
     res :: IExpr -> IExpr -> Bool
     res (IFunc noA sonA) (IFunc noB sonB) = checkSon res noA sonA noB sonB
     res (IVar noA) bIn = xRes ((VB.!) refMap noA) bIn
@@ -375,14 +362,14 @@ iEquiv refMap task = uncurry res task
 -- ****************************************************************************
 -- Utilities
 -- ****************************************************************************
--- Dot generating for DAG
--- genereates dot file contents to display dag
-makeDot :: Int -> (IExpr, IExpr) -> String
-makeDot nVar task  =
+-- Generating Graphviz Dot File contents to display DAG.
+makeDot :: Int -> IExpr -> IExpr -> String
+makeDot nVar exprA exprB  =
   strHead ++ (concat.VB.toList.VB.imap (makeDotNode) .
-              (VB.++) (VB.replicate nVar (XTerm 0 [])) . thd3 . makeTermMap nVar $ task) ++ "}"
+              (VB.++) (VB.replicate nVar (XTerm 0 [])) .
+              thd3 . makeTermMap nVar exprA $ exprB) ++ "}"
   where
-    strHead = "digraph G {\n// if the value of the attribute \"ordering\" is \"in\", then the inedges of a\n// node must appear left-to-right in the same order in which they are defined\n// in the input.\n node [ordering= \"out\"]\n node [shape=none, height=0.25, fixedsize=\"true\"]\n"
+    strHead = "digraph G {\n"
     makeDotNode :: Int -> XTerm -> String
     makeDotNode idx (XTerm name sonS) =
       if idx < nVar
