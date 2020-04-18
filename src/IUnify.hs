@@ -178,13 +178,6 @@ finish data0@(varMap0, finMap0, _) nVar idxTermMap
         else do
           VM.write finMap1 s True  
           procStack data1 stackOut ((s,r):ordSub2)
-      where -- todo add zip'
-        zip' :: [Int] -> [Int] -> [(Int,Int)]
-        zip' (a:as) (b:bs) = (a,b): zip' as bs
-        zip' [] [] = []
-        zip' _ _ = throwNoUnifierException r $
-                  "different number of parameters for the same " ++
-                  "function symbol for function r " ++ show r ++ "."
     -- Process s and call procStack for new stack content.
     -- process link of s, add r to eqCls and linked Node to Stack 
     procLinkAux :: forall s . VM.MVector s Int -> [Int] -> Int -> ST s [Int]

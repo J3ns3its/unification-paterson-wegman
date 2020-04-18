@@ -13,6 +13,7 @@ import IUnify
 import UTerm
 import ExampleUTerm
 import TestCases
+import Unify
 
 main :: IO()
 main = do
@@ -27,29 +28,43 @@ main = do
     ["dbg"] -> do
 
 --      let task = both sExprToUTerm $ getTestCase 0
---      putStrLn . show . mapRight (map $ second uTermToSExpr) . utUnify $ task
+--      putStrLn . show . mapRight (map $ second uTermToSExpr) . uncurry utUnify $ task
 
       let task@(nVar,_,_) = getTestCaseI 0
 --      putStrLn . show . runPW $ task
       putStrLn . uncurry3 makeDot $ task
     _ ->  defaultMain [
-            bgroupAux "makedag" dagInfoT nList,
+{-            bgroupAux "makedag" dagInfoT nList,
             bgroupAux "ordered sub" ordSub nList,
             bgroupAux "nonordered sub" nonordSub nList,
-            bgroupAux "resCheck" resCheck nList 
+            bgroupAux "resCheck" resCheck nList -}
+            bgroupAux "UTpps" utSub nList,
+            bgroupAux "TESunify" tesSub nList
             ]
         where
-          task = getTestCaseIN 0
-          dagInfoT = uncurry3 makeTermMap . task
-          ordSub = uncurry3 iunify . task
-          nonordSub = mapRight iPostProcess . uncurry3 iunify . task
-          resCheck = runPW . task
-          nList = [1..20]
+          task = getTestCaseN 0
+          utSub = (mapRight (map $ second uTermToSExpr) .
+                   uncurry utUnify . both sExprToUTerm . task)
+          tesSub = (unify . (\y -> [y]) . task)
+          taskI = getTestCaseIN 0
+          dagInfoT = uncurry3 makeTermMap . taskI
+          ordSub = uncurry3 iunify . taskI
+          nonordSub = mapRight iPostProcess . uncurry3 iunify . taskI
+          resCheck = runPW . taskI
+          nList = [1..30]-- [10,100,1000,10000,100000]
      
 -- creates benchmark
 -- the function is applied to testCases the size of different n
 bgroupAux :: NFData a => String -> (Int -> a) -> [Int] -> Benchmark
 bgroupAux name fun nList =
+  bgroup name $ map aux nList
+  where
+    aux ::  Int -> Benchmark
+    aux n = bench (show n) $ nf fun n
+
+
+bgroupAux' :: NFData a => String -> (Int -> a) -> [Int] -> Benchmark
+bgroupAux' name fun nList =
   bgroup name $ map aux nList
   where
     aux ::  Int -> Benchmark

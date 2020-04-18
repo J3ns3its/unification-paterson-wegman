@@ -3,7 +3,8 @@
 module UTerm (
   UTerm(..),
   Unifiable(..),  
-  utUnify
+  utUnify,
+  cross
 )where
 
 import GHC.Generics (Generic1) -- to make instance Foldable.. for MyFun
