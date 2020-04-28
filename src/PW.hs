@@ -30,28 +30,29 @@ main = do
 --      let task = both sExprToUTerm $ getTestCase 0
 --      putStrLn . show . mapRight (map $ second uTermToSExpr) . uncurry utUnify $ task
 
-      let task@(nVar,_,_) = getTestCaseI 0
---      putStrLn . show . runPW $ task
-      putStrLn . uncurry3 makeDot $ task
+      let task@(nVar,_,_) = getTestCaseIN 0 1000000
+      putStrLn . show . isRight . runPW $ task
+
     _ ->  defaultMain [
-{-            bgroupAux "makedag" dagInfoT nList,
-            bgroupAux "ordered sub" ordSub nList,
-            bgroupAux "nonordered sub" nonordSub nList,
-            bgroupAux "resCheck" resCheck nList -}
-            bgroupAux "UTpps" utSub nList,
-            bgroupAux "TESunify" tesSub nList
+            bgroupAux "Imakedag" dagInfoT nList,
+            bgroupAux "Iordered sub" ordSub nList,
+            bgroupAux "Inonordered sub" nonordSub nList,
+            bgroupAux "IresCheck" resCheck nList,
+            bgroupAux "UTpps" utSub utList,
+            bgroupAux "UTtesUnify" tesSub utList
             ]
         where
           task = getTestCaseN 0
           utSub = (mapRight (map $ second uTermToSExpr) .
                    uncurry utUnify . both sExprToUTerm . task)
           tesSub = (unify . (\y -> [y]) . task)
-          taskI = getTestCaseIN 0
+          taskI = getTestCaseIN 2
           dagInfoT = uncurry3 makeTermMap . taskI
           ordSub = uncurry3 iunify . taskI
           nonordSub = mapRight iPostProcess . uncurry3 iunify . taskI
           resCheck = runPW . taskI
-          nList = [1..30]-- [10,100,1000,10000,100000]
+          nList = [10,100,1000,10000,100000]
+          utList = [1..30]
      
 -- creates benchmark
 -- the function is applied to testCases the size of different n

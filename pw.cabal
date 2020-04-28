@@ -21,8 +21,7 @@ executable pw
   -- Note - profiling needs: sudo apt-get install ghc-prof
   -- cabal install --enable-library-profiling --force-reinstall hashable dlist
   -- -threaded -rtsopts -with-rtsopts=-N 
-  build-depends:       base, filepath
-                     , unordered-containers, containers, hashable, transformers,
-                       extra, ilist, criterion, deepseq, either, vector, cond, unliftio
-  other-modules:       TestCases, Unify, IUnify
+  build-depends:       base, filepath , unordered-containers, containers, hashable, transformers,
+                       extra, ilist, criterion, deepseq, either, vector, cond, unliftio, mtl
+  other-modules:       TestCases, ExampleUTerm, IUnify, UTerm, IBindingMonad, Unify
   default-language:    Haskell2010

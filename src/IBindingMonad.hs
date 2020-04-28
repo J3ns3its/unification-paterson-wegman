@@ -17,6 +17,7 @@ type IBindingMonad s v a = State (IBindingState s v) a
 
 -- (Next Symbol No, symbolMap, next Var No, varMap)
 type IBindingState s v = (Int, Map s Int, Int, Map v Int)
+-- type IBindingState v = VB.Vector v
 
 --IBindingStateEmpty :: IBindingstate s v
 --IBindingStateEmpty = (0, Map.Empty, 0, Map.Empty)
@@ -28,7 +29,7 @@ ibs_symbolMap :: IBindingState s v -> Map s Int
 ibs_symbolMap (_, symbolMap, _, _) = symbolMap
 
 makeInversVarMap :: (IBindingState s v) -> IntMap v
-makeInversVarMap = IntMap.fromList . map swap . Map.toAscList . ibs_varMap
+makeInversVarMap = IntMap.fromList . map swap . Map.toAscList . ibs_varMap -- fromListN ibs_nVar
 
 makeInversSymbolMap :: (IBindingState s v) -> IntMap s
 makeInversSymbolMap = IntMap.fromList . map swap . Map.toAscList . ibs_symbolMap
