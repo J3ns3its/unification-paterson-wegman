@@ -30,7 +30,7 @@ main = do
 --      let task = both sExprToUTerm $ getTestCase 0
 --      putStrLn . show . mapRight (map $ second uTermToSExpr) . uncurry utUnify $ task
 
-      let task@(nVar,_,_) = getTestCaseIN 0 1000000
+      let task@(nVar,_,_) = getTestCaseIN 2 1000000
       putStrLn . show . isRight . runPW $ task
 
     _ ->  defaultMain [

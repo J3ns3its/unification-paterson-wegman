@@ -297,22 +297,17 @@ iPostProcess (IXOrdSub nVar _ eqCls termMap) = ST.runST $ do
       CC.when (isInit == IXRef (-1)) $ if rep >= nVar
         -- Adds reference from Var to Func, then calls addref for Func.                  
         then do VBM.write refMapIn idx (IXRef rep)
-                addRefAux refMapIn rep
-        else if rep == idx
-        -- Var is subtituted by itself                 
-        then do VBM.write refMapIn idx (IXVar idx)
-        -- var is subtituted by another var
-        -- computes Value of other var before adding reference to that Value
-        else do addRefAux refMapIn rep 
-                VBM.write refMapIn idx =<< VBM.read refMapIn rep
-    addRefAux :: forall s . VBM.MVector s IXExpr -> Int -> ST s()
-    addRefAux refMapIn idx = do
+                addRefFunc refMapIn rep
+        -- Var is subtituted by itself or a free Var                
+        else VBM.write refMapIn idx (IXVar rep)
+    addRefFunc :: forall s . VBM.MVector s IXExpr -> Int -> ST s()
+    addRefFunc refMapIn idx = do
       if idx < nVar
       then (addRef refMapIn idx . (V.!) eqCls $ idx) >> return ()
       else do
           let (XTerm name sonS) = idxTermMap idx
           -- calls addReff for sons of Fun before adding reference for Fun
-          mapM_ (addRefAux refMapIn) sonS
+          mapM_ (addRefFunc refMapIn) sonS
           (\y -> VBM.write refMapIn idx (IXFunc name y))
            =<< (mapM (VBM.read refMapIn) sonS)
    
