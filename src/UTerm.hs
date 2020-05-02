@@ -59,7 +59,7 @@ utUnify termA termB =
       invSymMap = makeInversSymbolMap bindState
       invVarMap = makeInversVarMap bindState
   in mapRight
-     (map $ cross (intToUSub invVarMap, iExprToUTerm (invSymMap,invVarMap))) . 
+     (map $ cross (invVarMap, iExprToUTerm (invSymMap,invVarMap))) . 
      mapRight ixOrdSubToI . iunify (ibs_nVar bindState) iExprA $ iExprB
      
 uTermToIExpr :: (Unifiable t s v) => (UTerm t s v)
@@ -71,14 +71,11 @@ uTermToIExpr uTerm =
       getSymbolNo symName >>= return . (flip IFunc symSon)
     Right varName -> getVarNo varName >>= return . IVar
 
---intToUSub :: (Unifiable t s v) => (IntMap s) -> Int -> s
-intToUSub varMap varNum = (IntMap.!) varMap varNum
-
-iExprToUTerm :: (Unifiable t s v) => (IntMap s, IntMap v) -> IExpr
+iExprToUTerm :: (Unifiable t s v) => ((Int -> s), (Int -> v)) -> IExpr
              -> (UTerm t s v)
-iExprToUTerm (_, varMap) (IVar varNum) = UVar $ (IntMap.!) varMap varNum
+iExprToUTerm (_, varMap) (IVar varNum) = UVar $ varMap varNum
 iExprToUTerm mapIn@(symMap,_) (IFunc funNum sonS) =
-  makeFun ((IntMap.!) symMap funNum,map (iExprToUTerm mapIn) $ sonS)
+  makeFun (symMap funNum,map (iExprToUTerm mapIn) $ sonS)
 
 {-
 type UTNonOrdSub t s v = [(v, UTerm t s v)]

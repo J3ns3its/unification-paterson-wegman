@@ -7,6 +7,7 @@ module IUnify (
   iunify,
   iEquiv,
   makeDot,
+  TermMap,
   makeTermMap,
   iPostProcess,
   ixOrdSubToI
@@ -37,7 +38,8 @@ import Data.STRef(STRef, newSTRef, readSTRef, writeSTRef)
 -- Var Int must be in the Range of 0 to n, Func Int is positive Int
 data IExpr = IVar !Int
            | IFunc !Int [IExpr]
-           deriving (Eq, Show)
+           deriving (Eq, Show, Generic)
+instance NFData IExpr
 
 type IOrdSub = [(Int, IExpr)]
 
@@ -291,7 +293,7 @@ iPostProcess (IXOrdSub nVar _ eqCls termMap) = ST.runST $ do
     -- adds node to RefMap, recursive Calls for Nodes in Subtitution
     addRef :: forall s . VBM.MVector s IXExpr -> Int -> Int -> ST s ()
     addRef refMapIn idx rep = do
-      CC.when (rep < 0) (throwNoUnifierException idx "no eq Class")
+-- todo passt so? CC.when (rep < 0) (throwNoUnifierException idx "no eq Class")
       -- check if alredy in RefMap
       isInit <- VBM.read refMapIn idx 
       CC.when (isInit == IXRef (-1)) $ if rep >= nVar

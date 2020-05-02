@@ -32,14 +32,16 @@ main = do
 
       let task@(nVar,_,_) = getTestCaseIN 2 1000000
       putStrLn . show . isRight . runPW $ task
-
+--      putStrLn . uncurry3 makeDot $ task
     _ ->  defaultMain [
             bgroupAux "Imakedag" dagInfoT nList,
             bgroupAux "Iordered sub" ordSub nList,
             bgroupAux "Inonordered sub" nonordSub nList,
             bgroupAux "IresCheck" resCheck nList,
             bgroupAux "UTpps" utSub utList,
-            bgroupAux "UTtesUnify" tesSub utList
+            bgroupAux "UTtesUnify" tesSub utList,
+            bgroupEnvTestCase 0 nList,
+            bgroupEnvTestCase 2 nList
             ]
         where
           task = getTestCaseN 0
@@ -53,6 +55,39 @@ main = do
           resCheck = runPW . taskI
           nList = [10,100,1000,10000,100000]
           utList = [1..30]
+
+-- ****************************************************************************
+bgroupEnvTestCase ::Int -> [Int] -> Benchmark
+bgroupEnvTestCase tstNo nList =
+  bgroup ("TC" ++ show tstNo) [
+    bgroupEnv "runMkDag" id runMkDag            tstNo nList,
+    bgroupEnv "runUnify" id (uncurry3 iunify)   tstNo nList,
+    bgroupEnv "runPP"  (uncurry3 iunify)
+                       (mapRight iPostProcess)  tstNo nList,
+    bgroupEquiv                                 tstNo nList,
+    bgroupEnv "runPW"    id runPW               tstNo nList
+    ]
+
+bgroupEnv :: (NFData a, NFData b) =>
+             String -> (ITask -> a) -> (a -> b) -> Int -> [Int]
+          -> Benchmark
+bgroupEnv name preProcess funToTest tstNo nList =
+  bgroup name $ map (\n -> env (return $ preProcess . getTestCaseIN tstNo $  n) $ aux n) nList
+  where
+    -- aux ::  NFData a => Int -> (a -> Benchmark)
+    aux n = bench (show tstNo ++ "_" ++ show n) . nf funToTest
+
+bgroupEquiv :: Int -> [Int] -> Benchmark
+bgroupEquiv tstNo nList =
+  bgroup "runEquiv" $ map (\n -> env (envEquiv n) (aux n)) nList
+  where
+    envEquiv :: Int -> IO(ITask, Either String IXNonOrdSub)
+    envEquiv n = do
+      let task = getTestCaseIN tstNo n
+      return (task, mapRight iPostProcess . uncurry3 iunify $ task)
+    aux ::  Int -> ((ITask, Either String IXNonOrdSub) -> Benchmark)
+    aux n ~((_, exprA, exprB), subs) =
+      bench (show tstNo ++ "_" ++ show n) $ nf (mapRight (\s -> iEquiv s exprA exprB)) subs
      
 -- creates benchmark
 -- the function is applied to testCases the size of different n
@@ -113,6 +148,8 @@ doUTestEx str shouldRes task = do
   putStrLn $ "Regtest " ++ str ++ " : " ++ testSucess  
 
 -- ****************************************************************************
+runMkDag :: ITask -> (Int, Int, TermMap)
+runMkDag = uncurry3 makeTermMap
 
 runPW :: ITask -> Either String IXNonOrdSub
 runPW task@(_, exprA, exprB) = either Left doCheck $ sub
