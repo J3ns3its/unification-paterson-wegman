@@ -11,11 +11,13 @@ import GHC.Generics (Generic1) -- to make instance Foldable.. for MyFun
 import Data.Foldable(toList)
 
 import Control.Monad.State
+import Control.Lens.Combinators(itoList)
 import Data.Either.Combinators
 --import Data.Tuple.Extra (both)
 import qualified Data.Map.Strict as Map
 import Data.IntMap.Strict (IntMap)
 import qualified Data.IntMap.Strict as IntMap
+import qualified Data.Vector                 as VB
 
 import IUnify
 import IBindingMonad
@@ -51,38 +53,38 @@ type UTOrdSub t s v = [(v, UTerm t s v)]
 utUnify :: (Unifiable t s v) => UTerm t s v -> UTerm t s v
         -> Either String (UTOrdSub t s v)
 utUnify termA termB =
-  let ((iExprA,iExprB),bindState) =
+  let ((iTermA,iTermB),bindState) =
         flip runState (0, Map.empty, 0 ,Map.empty) $ do 
-        iA <- uTermToIExpr termA
-        iB <- uTermToIExpr termB
+        iA <- uTermToITerm termA
+        iB <- uTermToITerm termB
         return (iA,iB)
       invSymMap = makeInversSymbolMap bindState
       invVarMap = makeInversVarMap bindState
   in mapRight
-     (map $ cross (invVarMap, iExprToUTerm (invSymMap,invVarMap))) . 
-     mapRight ixOrdSubToI . iunify (ibs_nVar bindState) iExprA $ iExprB
+     (zip (map invVarMap [0..]). (map (iTermToUTerm (invSymMap,invVarMap))) . toList  . ixNosToIVNos . iPostProcess) . iunify (ibs_nVar bindState) iTermA $ iTermB
+--     (map (cross (invVarMap, iTermToUTerm (invSymMap,invVarMap))) . itoList . ixNosToIVNos . iPostProcess) . iunify (ibs_nVar bindState) iTermA $ iTermB     
      
-uTermToIExpr :: (Unifiable t s v) => (UTerm t s v)
-  -> (IBindingMonad s v) (IExpr)
-uTermToIExpr uTerm =
+uTermToITerm :: (Unifiable t s v) => (UTerm t s v)
+  -> (IBindingMonad s v) (ITerm)
+uTermToITerm uTerm =
   case getSym uTerm of
     Left symName -> do
-      symSon <- mapM uTermToIExpr . toList . getChilds $ uTerm
+      symSon <- mapM uTermToITerm . toList . getChilds $ uTerm
       getSymbolNo symName >>= return . (flip IFunc symSon)
     Right varName -> getVarNo varName >>= return . IVar
 
-iExprToUTerm :: (Unifiable t s v) => ((Int -> s), (Int -> v)) -> IExpr
+iTermToUTerm :: (Unifiable t s v) => ((Int -> s), (Int -> v)) -> ITerm
              -> (UTerm t s v)
-iExprToUTerm (_, varMap) (IVar varNum) = UVar $ varMap varNum
-iExprToUTerm mapIn@(symMap,_) (IFunc funNum sonS) =
-  makeFun (symMap funNum,map (iExprToUTerm mapIn) $ sonS)
+iTermToUTerm (_, varMap) (IVar varNum) = UVar $ varMap varNum
+iTermToUTerm mapIn@(symMap,_) (IFunc funNum sonS) =
+  makeFun (symMap funNum,map (iTermToUTerm mapIn) $ sonS)
 
 {-
 type UTNonOrdSub t s v = [(v, UTerm t s v)]
 
 -- First Element are Sub from v to Either a Variable or a Pointer to Function
 -- second Element is list of Function Idx and the Function itself
-data SharedSub s v = SharedSub ([(v, XExpr s v)], [(Int, XExpr s v)])
+data SharedSub s v = SharedSub ([(v, XTerm s v)], [(Int, XTerm s v)])
 
 unifyShared :: Unifiable t s v => ((UTerm t s v),(UTerm t s v)) -> Either String (SharedSub s v)
 unifyShared = undefined

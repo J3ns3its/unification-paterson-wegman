@@ -1,8 +1,8 @@
 {-# LANGUAGE DeriveGeneric #-}
 module TestCases (
   ITask,
-  SExpr(..),
-  showIExpr,
+  STerm(..),
+  showITerm,
   getTestCase,
   getTestCaseN,
   getTestCaseI,
@@ -13,40 +13,40 @@ import GHC.Generics (Generic)  -- required for deriving NFData
 import Control.DeepSeq
 import IUnify
 
-type ITask = (Int,IExpr,IExpr)
+type ITask = (Int,ITerm,ITerm)
 
 
 -- ****************************************************************************
--- SExpr
-data SExpr = Var String | Fun String [SExpr]
+-- STerm
+data STerm = Var String | Fun String [STerm]
   deriving (Eq, Generic)
-instance NFData SExpr
+instance NFData STerm
 
-instance Show SExpr where
+instance Show STerm where
   show (Var str) =
     str
-  show (Fun str exprS) = str ++ "(" ++ aux exprS ++ ")"
+  show (Fun str termS) = str ++ "(" ++ aux termS ++ ")"
     where
-      aux :: [SExpr] -> String
-      aux (expr:exprS1@(_:_)) = show expr ++ ", " ++ aux exprS1
-      aux [expr] = show expr
+      aux :: [STerm] -> String
+      aux (term:termS1@(_:_)) = show term ++ ", " ++ aux termS1
+      aux [term] = show term
       aux [] = ""
 
-showIExpr :: IExpr -> String
-showIExpr (IVar no) = ('x':) $ show no
-showIExpr (IFunc no sonS) = name : (aux sonS)
+showITerm :: ITerm -> String
+showITerm (IVar no) = ('x':) $ show no
+showITerm (IFunc no sonS) = name : (aux sonS)
     where
       name :: Char
       name = (toEnum . negate $ no) 
-      aux :: [IExpr] -> String
-      aux (expr:exprS1@(_:_)) = showIExpr expr ++ ", " ++ aux exprS1
-      aux [expr] = showIExpr expr
+      aux :: [ITerm] -> String
+      aux (term:termS1@(_:_)) = showITerm term ++ ", " ++ aux termS1
+      aux [term] = showITerm term
       aux [] = ""
  
 -- ****************************************************************************
 -- Test
 -- ****************************************************************************
-getTestCase :: Int -> (SExpr, SExpr)
+getTestCase :: Int -> (STerm, STerm)
 getTestCase no = case no of
   -- Working Example from Paterson Wegmann, 1976
   --  u ->D(x, y)
@@ -105,7 +105,7 @@ getTestCase no = case no of
 
 
 -- ****************************************************************************
-getTestCaseN :: Int -> Int -> (SExpr, SExpr)
+getTestCaseN :: Int -> Int -> (STerm, STerm)
 getTestCaseN tstNr n = case tstNr of
   -- Example 3 from Paterson Wegmann, 1976
   0 -> ( (Fun "E" [(Fun "F" [varx i, varx i]) | i <- [1..n] ]),
@@ -141,7 +141,7 @@ getTestCaseN tstNr n = case tstNr of
   where
     varx i = Var ('x' : show i)
 
-    funcGN :: Int -> [SExpr] -> SExpr
+    funcGN :: Int -> [STerm] -> STerm
     funcGN i childs
       | i == 1 = (Fun "G" childs)
       | otherwise = (Fun "G" [ funcGN (i-1) childs ])
@@ -230,15 +230,16 @@ getTestCaseI no = case no of
 
 
 -- ****************************************************************************
-getTestCaseIN :: Int -> Int -> ITask -- (Int,Int,(IExpr, IExpr))
+getTestCaseIN :: Int -> Int -> ITask -- (Int,Int,(ITerm, ITerm))
 getTestCaseIN no n = case no of
+  -- nTerm = n + 2
   0 -> (n+1,(IFunc e [(IFunc f [varx i, varx i]) | i <- [0..n-1] ]),
         (IFunc e [varx i | i <- [1..n] ]))
-  -- Mueller page 39
+  -- Mueller page 39, nTerm = n + 2
   1 -> (n+1, IFunc f [varx i | i <- [1..n]],
                    IFunc f [(IFunc g [varx i, varx i]) | i <- [0..n-1]])
 
-  -- Mueller page 40
+  -- Mueller page 40, nTerm = 2n + 4
   2 -> (n+1,
         IFunc f [(IFunc p [varx i | i <-[1..n]]),
                   (IFunc q [varx i | i <-[1..n]])],
@@ -257,7 +258,7 @@ getTestCaseIN no n = case no of
   5 -> (n+1, IFunc f [varx i | i <- [1..n]],
                    IFunc h [(IFunc g [varx i, varx i]) | i <- [0..n-1]])
 
-  -- unificable
+  -- unificable, nTerm = 2n + 2
   6 -> (nVar, IFunc f [funcGN n [IVar x]],
                       IFunc f [funcGN n [IVar y]])
    where [x,y,nVar] = [0..2]                      
@@ -266,7 +267,7 @@ getTestCaseIN no n = case no of
   where
     varx i = IVar i
     [e,f,g,h,p,q] = map (negate . fromEnum) ("EFGHPQ")
-    funcGN :: Int -> [IExpr] -> IExpr
+    funcGN :: Int -> [ITerm] -> ITerm
     funcGN i childs
       | i == 1 = (IFunc g childs)
       | otherwise = (IFunc g [ funcGN (i-1) childs ])

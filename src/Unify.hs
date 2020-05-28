@@ -10,7 +10,7 @@ import TestCases
 --   - Nothing (wenn keine Unifikation m"oglich)
 --   - Just subst, wobei subst ein MGU ist
 
-unify :: [(SExpr, SExpr)] -> Maybe [(String, SExpr)]
+unify :: [(STerm, STerm)] -> Maybe [(String, STerm)]
 unify [] = Just []
 unify (((Fun a argsA),(Fun b argsB)):xs) 
  | a == b    = unify $ (zip argsA argsB) ++ xs 
@@ -35,7 +35,7 @@ varsOf (Var v) = [v]
 varsOf (Fun f args) = concatMap varsOf args
 
 -- Substitution auf Term anwenden
-apply :: [(String, SExpr)] -> SExpr -> SExpr
+apply :: [(String, STerm)] -> STerm -> STerm
 apply []         t2 = t2
 apply ((v,t):xs) t2 = apply xs (subst v t t2)
 

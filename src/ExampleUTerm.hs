@@ -1,8 +1,8 @@
 {-# LANGUAGE MultiParamTypeClasses,  DeriveFoldable, DeriveGeneric #-}
 {-# LANGUAGE TypeSynonymInstances, FlexibleInstances #-} -- enable String as argument to instance Unifiable.. String.
 module ExampleUTerm (
-  sExprToUTerm,
-  uTermToSExpr
+  sTermToUTerm,
+  uTermToSTerm
 )where
 
 import GHC.Generics (Generic1) -- to make instance Foldable.. for MyFun
@@ -12,7 +12,7 @@ import TestCases
 
 
 -- ****************************************************************************
--- sexpr implementation of UTerm
+-- sterm implementation of UTerm
 data UFun a = UFun [a]
   deriving (Foldable, Generic1)
   
@@ -26,15 +26,15 @@ instance  Unifiable UFun String String where
   getSym (UVar varName) = Right varName
   makeFun (funName, uTermS) = UTerm funName $ UFun uTermS
 
-sExprToUTerm :: SExpr -> UTerm UFun String String
-sExprToUTerm (Fun funName sonS) = UTerm funName $ UFun $ map sExprToUTerm sonS
-sExprToUTerm (Var varName) = UVar varName
+sTermToUTerm :: STerm -> UTerm UFun String String
+sTermToUTerm (Fun funName sonS) = UTerm funName $ UFun $ map sTermToUTerm sonS
+sTermToUTerm (Var varName) = UVar varName
 
-uTermToSExpr :: (UTerm UFun String String) -> SExpr
-uTermToSExpr uTerm =
+uTermToSTerm :: (UTerm UFun String String) -> STerm
+uTermToSTerm uTerm =
   case getSym uTerm of
     Right varName -> Var varName
-    Left funName -> Fun funName $ map uTermToSExpr $ getChilds uTerm
+    Left funName -> Fun funName $ map uTermToSTerm $ getChilds uTerm
 
 -- ****************************************************************************
 

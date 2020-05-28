@@ -7,7 +7,7 @@ import Data.Tuple.Extra(both, second, uncurry3)
 import Data.Either.Combinators
 -- import qualified Data.IntMap.Strict as IntMap -- testing only
 -- import qualified Data.HashMap.Strict as HMap  -- testing only
--- import qualified Data.Vector                 as VB
+import qualified Data.Vector                 as VB
 
 import IUnify
 import UTerm
@@ -27,11 +27,11 @@ main = do
     
     ["dbg"] -> do
 
---      let task = both sExprToUTerm $ getTestCase 0
---      putStrLn . show . mapRight (map $ second uTermToSExpr) . uncurry utUnify $ task
+--      let task = both sTermToUTerm $ getTestCase 0
+--      putStrLn . show . mapRight (map $ second uTermToSTerm) . uncurry utUnify $ task
 
-      let task@(nVar,_,_) = getTestCaseIN 2 1000000
-      putStrLn . show . isRight . runPW $ task
+      let task@(nVar,termA,termB) = getTestCaseI 2
+      putStrLn . show . mapRight ixNosToIVNos . runPW $ task      
 --      putStrLn . uncurry3 makeDot $ task
     _ ->  defaultMain [
             bgroupAux "Imakedag" dagInfoT nList,
@@ -41,19 +41,25 @@ main = do
             bgroupAux "UTpps" utSub utList,
             bgroupAux "UTtesUnify" tesSub utList,
             bgroupEnvTestCase 0 nList,
-            bgroupEnvTestCase 2 nList
+            bgroupEnvTestCase 1 nList,
+            bgroupEnvTestCase 2 nList,
+            bgroupEnvTestCase 3 nList,
+            bgroupEnvTestCase 4 nList,
+            bgroupEnvTestCase 5 nList,                        
+            bgroupEnvTestCase 6 nList
             ]
         where
           task = getTestCaseN 0
-          utSub = (mapRight (map $ second uTermToSExpr) .
-                   uncurry utUnify . both sExprToUTerm . task)
+          utSub = (mapRight (map $ second uTermToSTerm) .
+                   uncurry utUnify . both sTermToUTerm . task)
           tesSub = (unify . (\y -> [y]) . task)
-          taskI = getTestCaseIN 2
+          taskI = getTestCaseIN 4
           dagInfoT = uncurry3 makeTermMap . taskI
           ordSub = uncurry3 iunify . taskI
           nonordSub = mapRight iPostProcess . uncurry3 iunify . taskI
           resCheck = runPW . taskI
-          nList = [10,100,1000,10000,100000]
+          nList = [10,18,32,56,100,178,316,562,1000,1155,1334,1540,1778,2054,2371,2738,3162,3651,4217,4870,5623,6494,7499,8660,10000]-- [10,100,1000,10000,100000]
+
           utList = [1..30]
 
 -- ****************************************************************************
@@ -86,8 +92,8 @@ bgroupEquiv tstNo nList =
       let task = getTestCaseIN tstNo n
       return (task, mapRight iPostProcess . uncurry3 iunify $ task)
     aux ::  Int -> ((ITask, Either String IXNonOrdSub) -> Benchmark)
-    aux n ~((_, exprA, exprB), subs) =
-      bench (show tstNo ++ "_" ++ show n) $ nf (mapRight (\s -> iEquiv s exprA exprB)) subs
+    aux n ~((_, termA, termB), subs) =
+      bench (show tstNo ++ "_" ++ show n) $ nf (mapRight (\s -> iEquiv s termA termB)) subs
      
 -- creates benchmark
 -- the function is applied to testCases the size of different n
@@ -140,9 +146,9 @@ doTestEx str shouldRes task = do
         False -> "Test Failed"
   putStrLn $ "Regtest " ++ str ++ " : " ++ testSucess
 
-doUTestEx :: String -> Bool -> (SExpr,SExpr) -> IO()
+doUTestEx :: String -> Bool -> (STerm,STerm) -> IO()
 doUTestEx str shouldRes task = do
-  let testSucess = case shouldRes == (isRight . uncurry utUnify . both sExprToUTerm $ task) of
+  let testSucess = case shouldRes == (isRight . uncurry utUnify . both sTermToUTerm $ task) of
         True -> "Test Successful"
         False -> "Test Failed"
   putStrLn $ "Regtest " ++ str ++ " : " ++ testSucess  
@@ -152,11 +158,11 @@ runMkDag :: ITask -> (Int, Int, TermMap)
 runMkDag = uncurry3 makeTermMap
 
 runPW :: ITask -> Either String IXNonOrdSub
-runPW task@(_, exprA, exprB) = either Left doCheck $ sub
+runPW task@(_, termA, termB) = either Left doCheck $ sub
   where   
     sub = mapRight iPostProcess . uncurry3 iunify $ task 
     doCheck s =
-      if iEquiv s exprA exprB
+      if iEquiv s termA termB
       then Right s
       else Left $ "Solution Check failed. Computed result: " ++ show s
 
