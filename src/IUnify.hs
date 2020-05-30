@@ -63,7 +63,7 @@ type BVMap = [({-varNo-}Int, {-var & termNo-} Int)]
 -- Ref of ITerm refers to Vector index of A IXFunc starting at nVar
 -- IXFunc Paramters are either IXVar (only for free variables) or IXRef, never IXFunc
 data IXNonOrdSub = IXNonOrdSub Int (VB.Vector IXTerm)
-  deriving (Eq, Show, Generic)
+  deriving (Eq, Generic)
 instance NFData IXNonOrdSub
 
 data IXTerm = IXVar Int -- ITerm Value
@@ -293,14 +293,14 @@ iApply subV (IFunc funNum sonS) = IFunc funNum $ map (iApply subV) sonS
 iPostProcess :: HXOrdSub -> IXNonOrdSub
 iPostProcess (HXOrdSub nVar _ eqCls termMap) = ST.runST $ do
   refMap <- VBM.replicate (nVar + VB.length termMap) (IXRef (-1)) --init
-  mapM_ (addRef refMap) [0..nVar-1]
+  mapM_ (addRefVar refMap) [0..nVar-1]
   VB.unsafeFreeze refMap >>= return . IXNonOrdSub nVar 
   where
     idxTermMap :: Int -> HXFunc
     idxTermMap idx = (VB.!) termMap $ idx - nVar
     -- adds node to RefMap, recursive Calls for Nodes in Subtitution
-    addRef :: forall s . VBM.MVector s IXTerm -> Int -> ST s ()
-    addRef refMapIn idx = do
+    addRefVar :: forall s . VBM.MVector s IXTerm -> Int -> ST s ()
+    addRefVar refMapIn idx = do
       -- check if alredy in RefMap
       CC.whenM (VBM.read refMapIn idx >>= return . (== IXRef (-1))) $
         if rep >= nVar
@@ -313,16 +313,18 @@ iPostProcess (HXOrdSub nVar _ eqCls termMap) = ST.runST $ do
     addRefFunc :: forall s . VBM.MVector s IXTerm -> Int -> ST s()
     addRefFunc refMapIn idx = do
       if idx < nVar
-      then (addRef refMapIn idx) >> return ()
+      then (addRefVar refMapIn idx)
       else do
-        isInit <- (VBM.read) refMapIn idx
-        CC.when (isInit == IXRef (-1)) $ do
+        CC.whenM (VBM.read refMapIn idx >>= return . (== IXRef (-1))) $ do
           let (HXFunc name sonS) = idxTermMap idx
-          -- calls addReff for sons of Fun before adding reference for Fun
+          -- calls addRefFunc for sons of Fun before adding reference for Fun
           mapM_ (addRefFunc refMapIn) sonS
-          (\y -> VBM.write refMapIn idx (IXFunc name y))
-           =<< (mapM (VBM.read refMapIn) sonS)
-   
+          mapM (aux) sonS >>= (\y -> VBM.write refMapIn idx (IXFunc name y))
+      where
+        aux sonNum =
+          if sonNum < nVar
+          then VBM.read refMapIn sonNum
+          else return (IXRef sonNum)
 
 -- ****************************************************************************
 iEquiv :: IXNonOrdSub -> ITerm -> ITerm -> Bool
@@ -380,3 +382,10 @@ makeDot nVar termA termB  =
         aux :: Int -> Int -> String
         aux sonIdx sonNum = num ++ " -> " ++ show sonNum ++
           "[label=\"" ++ show sonIdx ++ "\"]\n"
+
+
+instance Show IXNonOrdSub where
+  show (IXNonOrdSub _ vec) = concatMap (\y -> show y ++ "\n") $ VB.toList vec
+
+
+  

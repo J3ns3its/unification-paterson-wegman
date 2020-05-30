@@ -160,9 +160,9 @@ getTestCaseI no = case no of
   --  4 ->4
   0 -> (5,(IFunc a [IFunc b [IVar 1], IFunc c [IVar 0, IVar 1]]),
          (IFunc a [IFunc b [IVar 2],
-                    IFunc c [IVar 2, IFunc d [IVar 3, IVar 4]]]))
+                    IFunc c [IVar 2, IFunc d [IFunc e [IVar 3], IFunc e [IVar 4]]]]))
     where
-      [a,b,c,d] = map (negate . fromEnum) "ABCD"
+      [a,b,c,d,e] = map (negate . fromEnum) "ABCDE"
       -- Example 1 from Paterson Wegmann, 1976
   --   x1 -> G(G(x3)),
   --   x2 -> G(x3)

@@ -30,8 +30,8 @@ main = do
 --      let task = both sTermToUTerm $ getTestCase 0
 --      putStrLn . show . mapRight (map $ second uTermToSTerm) . uncurry utUnify $ task
 
-      let task@(nVar,termA,termB) = getTestCaseI 2
-      putStrLn . show . mapRight ixNosToIVNos . runPW $ task      
+      let task@(nVar,termA,termB) = getTestCaseI 0
+      putStrLn . show . runPW $ task      
 --      putStrLn . uncurry3 makeDot $ task
     _ ->  defaultMain [
             bgroupAux "Imakedag" dagInfoT nList,
