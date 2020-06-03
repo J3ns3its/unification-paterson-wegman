@@ -1,11 +1,8 @@
 module IBindingMonad where
 
 import Control.Monad.State
-import Data.Tuple (swap)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
-import Data.IntMap.Strict (IntMap)
-import qualified Data.IntMap.Strict as IntMap
 import Control.Monad.ST                      as ST
 import qualified Data.Vector                 as VB
 import qualified Data.Vector.Mutable         as VBM
@@ -24,8 +21,8 @@ type IBindingState s v = (Int, Map s Int, Int, Map v Int)
 
 --IBindingStateEmpty :: IBindingstate s v
 --IBindingStateEmpty = (0, Map.Empty, 0, Map.Empty)
-ibs_nVar :: IBindingState s v -> Int
-ibs_nVar (_, _, nVar, _) = nVar
+ibs_nV :: IBindingState s v -> Int
+ibs_nV (_, _, nV, _) = nV
 ibs_varMap :: IBindingState s v -> Map v Int
 ibs_varMap (_, _, _, varMap) = varMap
 ibs_symbolMap :: IBindingState s v -> Map s Int

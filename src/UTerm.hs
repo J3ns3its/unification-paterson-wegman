@@ -2,22 +2,16 @@
 {-# LANGUAGE TypeSynonymInstances, FlexibleInstances #-} -- enable String as argument to instance Unifiable.. String.
 module UTerm (
   UTerm(..),
-  Unifiable(..),  
+  Unifiable(..),
   utUnify,
-  cross
+  utUnifyOs
 )where
 
 import GHC.Generics (Generic1) -- to make instance Foldable.. for MyFun
 import Data.Foldable(toList)
-
 import Control.Monad.State
-import Control.Lens.Combinators(itoList)
 import Data.Either.Combinators
---import Data.Tuple.Extra (both)
 import qualified Data.Map.Strict as Map
-import Data.IntMap.Strict (IntMap)
-import qualified Data.IntMap.Strict as IntMap
-import qualified Data.Vector                 as VB
 
 import IUnify
 import IBindingMonad
@@ -40,18 +34,19 @@ class (Foldable t, -- required for toList
       => Unifiable t s v where
   getChilds :: (UTerm t s v) -> [(UTerm t s v)]
   getSym    :: (UTerm t s v) -> Either s v
-  makeFun   :: (s,[(UTerm t s v)]) -> (UTerm t s v) 
+  makeUTerm   :: (s,[(UTerm t s v)]) -> (UTerm t s v) 
   
 instance Unifiable t s v => Show (UTerm t s v) where 
   show (UVar var) = "UVar" ++ show var
   show (UTerm fun trav) = "UFun" ++ show fun ++ show (toList trav)
 
-type UTOrdSub t s v = [(v, UTerm t s v)]
+type UTOs t s v  = [(v, UTerm t s v)]
+type UTNos t s v = [(v, UTerm t s v)]
 
 
 -- ****************************************************************************
 utUnify :: (Unifiable t s v) => UTerm t s v -> UTerm t s v
-        -> Either String (UTOrdSub t s v)
+        -> Either String (UTNos t s v)
 utUnify termA termB =
   let ((iTermA,iTermB),bindState) =
         flip runState (0, Map.empty, 0 ,Map.empty) $ do 
@@ -61,8 +56,21 @@ utUnify termA termB =
       invSymMap = makeInversSymbolMap bindState
       invVarMap = makeInversVarMap bindState
   in mapRight
-     (zip (map invVarMap [0..]). (map (iTermToUTerm (invSymMap,invVarMap))) . toList  . ixNosToIVNos . iPostProcess) . iunify (ibs_nVar bindState) iTermA $ iTermB
---     (map (cross (invVarMap, iTermToUTerm (invSymMap,invVarMap))) . itoList . ixNosToIVNos . iPostProcess) . iunify (ibs_nVar bindState) iTermA $ iTermB     
+     (zip (map invVarMap [0..]). (map (iTermToUTerm (invSymMap,invVarMap))) . toList  . ixNosToINos . iPostProcess) . iUnify (ibs_nV bindState) iTermA $ iTermB
+
+utUnifyOs :: (Unifiable t s v) => UTerm t s v -> UTerm t s v
+           -> Either String (UTOs t s v)
+utUnifyOs termA termB =
+  let ((iTermA,iTermB),bindState) =
+        flip runState (0, Map.empty, 0 ,Map.empty) $ do 
+        iA <- uTermToITerm termA
+        iB <- uTermToITerm termB
+        return (iA,iB)
+      invSymMap = makeInversSymbolMap bindState
+      invVarMap = makeInversVarMap bindState
+  in mapRight
+     (map (cross (invVarMap, iTermToUTerm (invSymMap,invVarMap))) . ixOsToIOs) . iUnify (ibs_nV bindState) iTermA $ iTermB
+
      
 uTermToITerm :: (Unifiable t s v) => (UTerm t s v)
   -> (IBindingMonad s v) (ITerm)
@@ -77,28 +85,5 @@ iTermToUTerm :: (Unifiable t s v) => ((Int -> s), (Int -> v)) -> ITerm
              -> (UTerm t s v)
 iTermToUTerm (_, varMap) (IVar varNum) = UVar $ varMap varNum
 iTermToUTerm mapIn@(symMap,_) (IFunc funNum sonS) =
-  makeFun (symMap funNum,map (iTermToUTerm mapIn) $ sonS)
+  makeUTerm (symMap funNum,map (iTermToUTerm mapIn) $ sonS)
 
-{-
-type UTNonOrdSub t s v = [(v, UTerm t s v)]
-
--- First Element are Sub from v to Either a Variable or a Pointer to Function
--- second Element is list of Function Idx and the Function itself
-data SharedSub s v = SharedSub ([(v, XTerm s v)], [(Int, XTerm s v)])
-
-unifyShared :: Unifiable t s v => ((UTerm t s v),(UTerm t s v)) -> Either String (SharedSub s v)
-unifyShared = undefined
-
-unifyNonOrd :: Unifiable t s v => ((UTerm t s v),(UTerm t s v)) -> Either String (NonOrdSub t s v)
-unifyNonOrd = undefined
-
-applyOrdSub :: Unifiable t s v => (UTerm t s v) -> OrdSub t s v -> UTerm t s v
-applyOrdSub = undefined
-
-applyNonOrd :: Unifiable t s v => (UTerm t s v) -> NonOrdSub t s v -> UTerm t s v
-applyNonOrd = undefined
-
-applyShared :: Unifiable t s v => [(UTerm t s v)] -> SharedSub  s v -> [(UTerm t s v)]
-applyShared = undefined
-
--}

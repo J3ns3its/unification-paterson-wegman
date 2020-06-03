@@ -158,11 +158,11 @@ getTestCaseI no = case no of
   --  2 ->D(3, 4)
   --  3 ->3
   --  4 ->4
-  0 -> (5,(IFunc a [IFunc b [IVar 1], IFunc c [IVar 0, IVar 1]]),
+  0 -> (6,(IFunc a [IFunc b [IVar 1], IFunc c [IVar 5, IVar 1]]),
          (IFunc a [IFunc b [IVar 2],
-                    IFunc c [IVar 2, IFunc d [IFunc e [IVar 3], IFunc e [IVar 4]]]]))
+                    IFunc c [IVar 2, IFunc d [IVar 3, IVar 4]]]))
     where
-      [a,b,c,d,e] = map (negate . fromEnum) "ABCDE"
+      [a,b,c,d] = map (negate . fromEnum) "ABCD"
       -- Example 1 from Paterson Wegmann, 1976
   --   x1 -> G(G(x3)),
   --   x2 -> G(x3)
@@ -220,6 +220,8 @@ getTestCaseI no = case no of
       [x1,nVar] = [0..1]
       [f] = map (negate . fromEnum) "F"
   -- Jens 26.02.2020
+  -- do not use, function with same symbols and
+  -- different number of parameters are not allowed
   6 -> (nVar, IFunc f [IVar x1, IVar x2], IFunc f [IVar x1])
     where 
       [x1,x2,nVar] = [0..2]
@@ -235,11 +237,11 @@ getTestCaseIN no n = case no of
   -- nTerm = n + 2
   0 -> (n+1,(IFunc e [(IFunc f [varx i, varx i]) | i <- [0..n-1] ]),
         (IFunc e [varx i | i <- [1..n] ]))
-  -- Mueller page 39, nTerm = n + 2
+  -- Mueller page 39, k = 2n, edges = 4n
   1 -> (n+1, IFunc f [varx i | i <- [1..n]],
                    IFunc f [(IFunc g [varx i, varx i]) | i <- [0..n-1]])
 
-  -- Mueller page 40, nTerm = 2n + 4
+  -- Mueller page 40, nTerm = 2n + 4, k = 3n, edges = 8n
   2 -> (n+1,
         IFunc f [(IFunc p [varx i | i <-[1..n]]),
                   (IFunc q [varx i | i <-[1..n]])],
@@ -258,7 +260,7 @@ getTestCaseIN no n = case no of
   5 -> (n+1, IFunc f [varx i | i <- [1..n]],
                    IFunc h [(IFunc g [varx i, varx i]) | i <- [0..n-1]])
 
-  -- unificable, nTerm = 2n + 2
+  -- unifiable, nTerm = 2n + 2, k = 2n, edges = 4n
   6 -> (nVar, IFunc f [funcGN n [IVar x]],
                       IFunc f [funcGN n [IVar y]])
    where [x,y,nVar] = [0..2]                      

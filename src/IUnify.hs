@@ -2,25 +2,25 @@
 {-# LANGUAGE RankNTypes #-}
 module IUnify (
   ITerm(..),
-  iunify,
+  iUnify,
   iPostProcess,
   iEquiv,  
-  ixNosToIVNos,  
+  ixNosToINos,  
   iApply,
---tests
+--tests todo rauswerfen
   makeDot,
   makeTermMap,  
   TermMap,
-  IXNonOrdSub
---  HXOrdSub,    
---  ixOrdSubToI,
+  IXNos,
+  ixOsToIOs
+--  IURes,    
 --  ixNosToINos
   ) where
 
 import GHC.Generics (Generic)  -- required for deriving NFData
 import Control.DeepSeq
 import Data.Foldable(and)
-import Data.Tuple.Extra(both, thd3)
+import Data.Tuple.Extra(second, both, thd3)
 
 import Control.Conditional                   as CC
 import Control.Monad
@@ -44,47 +44,47 @@ data ITerm = IVar !Int
            deriving (Eq, Show, Generic)
 instance NFData ITerm
 
-type IOrdSub = [(Int, ITerm)]
+type IOs = [(Int, ITerm)]
 
-type INonOrdSub = VB.Vector ITerm
+type INos = VB.Vector ITerm
 
-type TermMap = VB.Vector HXFunc
+type TermMap = VB.Vector TMFunc
 -- exclusivly for use in TermMap
-data HXFunc = HXFunc {hxFuncGetName :: Int,
-                    hxFuncGetSonS :: [Int]}
+data TMFunc = TMFunc {tmfuncGetName :: Int,
+                    tmfuncGetSonS :: [Int]}
   deriving (Eq, Show, Generic)
-instance NFData HXFunc
+instance NFData TMFunc
 
 -- intern ordered Subtitution 
 -- only term reduction can add to this type
-type BVMap = [({-varNo-}Int, {-var & termNo-} Int)]
+type IXOs = [({-varNo-}Int, {-var & termNo-} Int)]
 
--- 0 to nVar -1 Entries either Cotain IXVar or IXRef
--- Ref of ITerm refers to Vector index of A IXFunc starting at nVar
+-- 0 to nV -1 Entries either Cotain IXVar or IXRef
+-- Ref of ITerm refers to Vector index of A IXFunc starting at nV
 -- IXFunc Paramters are either IXVar (only for free variables) or IXRef, never IXFunc
-data IXNonOrdSub = IXNonOrdSub Int (VB.Vector IXTerm)
+data IXNos = IXNos Int (VB.Vector IXTerm)
   deriving (Eq, Generic)
-instance NFData IXNonOrdSub
+instance NFData IXNos
 
 data IXTerm = IXVar Int -- ITerm Value
-            | IXRef Int -- IXNonOrdSub reference Value
+            | IXRef Int -- IXNos reference Value
             | IXFunc Int [IXTerm] -- IFunc Value
   deriving (Eq, Show, Generic)                                          
 instance NFData IXTerm
 
 -- Note: For variables and functions a unique number space is used. The
--- indexes 0..nVar-1  refert to the variables with the corresponding number
--- and the indexes nVar..nVar+nFunc-1 to terms
-data HXOrdSub = HXOrdSub {
-  ixos_nVar :: Int,
-  -- nVar entries. Index is Varidx, maps to varNo or funcNo
-  ixos_bvMap :: BVMap,
+-- indexes 0..nV-1  refert to the variables with the corresponding number
+-- and the indexes nV..nV+nFunc-1 to terms
+data IURes = IURes {
+  iures_nV :: Int,
+  -- nV entries. Index is Varidx, maps to varNo or funcNo
+  iures_ixOs :: IXOs,
   -- Eqivalence class  
-  ixos_eqCls :: V.Vector Int,
+  iures_eqCls :: V.Vector Int,
   -- nTerm entries:
-  ixos_termMap :: TermMap
+  iures_termMap :: TermMap
  } deriving (Eq, Show, Generic)
-instance NFData HXOrdSub
+instance NFData IURes
 
 data UnifyException = UnifyException String
   deriving (Eq,Show)
@@ -101,32 +101,32 @@ throwNoUnifierException idx str =
 -- Boiler plate  
 -- ****************************************************************************
 -- core Functions         
-iunify :: Int -> ITerm -> ITerm -> Either String HXOrdSub
-iunify nVar termA termB = 
-  let (lft, rgt, termMap) = makeTermMap nVar termA termB
-      lenTM = nVar + (VB.length termMap)
-      pNodes = getParentMap termMap nVar
-      idxTermMap :: Int -> HXFunc
-      idxTermMap = (\y -> (VB.!) termMap $ y - nVar)
+iUnify :: Int -> ITerm -> ITerm -> Either String IURes
+iUnify nV termA termB = 
+  let (lft, rgt, termMap) = makeTermMap nV termA termB
+      nK = nV + (VB.length termMap)
+      pNodes = getParentMap termMap nV
+      getTMFunc :: Int -> TMFunc
+      getTMFunc = (\y -> (VB.!) termMap $ y - nV)
   in case pureTry (ST.runST $ do
     -- Initiate Data Mutable Vectors
     -- Initalisation with Int instead of Nothing, so unboxed vector can be used                     
-      eqCls  <- VM.replicate (lenTM) (-1) 
-      finMap  <- VM.replicate (lenTM) False 
-      linkMap <- VBM.replicate (lenTM) []
+      eqCls  <- VM.replicate (nK) (-1) 
+      finMap  <- VM.replicate (nK) False 
+      linkMap <- VBM.replicate (nK) []
       -- lft, rgt are the roots of the two term trees
-      setLink linkMap (lft, rgt) -- Creates undirected edge between two roots
-      -- call finish first for Func Nodes
+      setLink linkMap (lft, rgt) -- Add equivalence relation between two roots
+      -- call finish first for func nodes
       ordSub <- foldM (finish (eqCls, finMap, linkMap)
-                       nVar idxTermMap pNodes)
-                [] [(lenTM-1),(lenTM-2)..0] 
+                       nV getTMFunc pNodes)
+                [] [(nK-1),(nK-2)..0] 
       eqClsF <- V.unsafeFreeze  eqCls
       return (reverse ordSub, eqClsF)
       ) of
     Left e -> case fromException e of
       Just (UnifyException text) -> Left text
       _ -> throw e
-    Right (ordSub,eqClsF) -> Right (HXOrdSub nVar ordSub eqClsF termMap)
+    Right (ordSub,eqClsF) -> Right (IURes nV ordSub eqClsF termMap)
 
 
 
@@ -138,76 +138,75 @@ iunify nVar termA termB =
 finish :: forall s . (VM.MVector s Int -- eqCls
                        , VM.MVector s Bool  -- finMap
                        , VBM.MVector s [Int]) -- linkMap
-       -> Int -- nVar
-       -> (Int -> HXFunc) -- idxTermMap       
+       -> Int -- nV
+       -> (Int -> TMFunc) -- getTMFunc       
        -> VB.Vector [Int] -- parMap
-       -> BVMap 
+       -> IXOs 
        -> Int -- representative
-       -> ST s (BVMap)
-finish data0@(eqCls0, finMap0, _) nVar idxTermMap
+       -> ST s (IXOs)
+finish data0@(eqCls0, finMap0, _) nV getTMFunc
        parMap ordSub0 r = do 
   rFinished <- (VM.unsafeRead) finMap0 r
   if rFinished -- already processed
   then (return ordSub0)
-  else do -- r must be set Finished here
+  else do -- r must be set Finished here after stack was processed
       (setEqClsAndCheck eqCls0 r r)
       >> (procStack data0 [r] $ ordSub0) 
-      <* (VM.write finMap0 r True)
+      <* (VM.unsafeWrite finMap0 r True)
       >>= return 
   where
        
     procStack :: forall s . (VM.MVector s Int, VM.MVector s Bool,
-                 VBM.MVector s [Int]) -> [Int] -> BVMap -> ST s BVMap
-    procStack _ [] ordSub1 = return $ ordSub1
-    procStack data1@(eqCls1, finMap1, linkMap1) (s:stackS) ordSub1 =
+                 VBM.MVector s [Int]) -> [Int] -> IXOs -> ST s IXOs
+    procStack _ [] ordSubIn = return $ ordSubIn
+    procStack data1@(eqCls1, finMap1, linkMap) (s:stackS) ordSubIn =
       --homogenousCheck, error if curNode and fst have different Func Symbol
-      if s >= nVar && -- if s is Fun, r must be Fun
-        ((hxFuncGetName . idxTermMap $ s)  /=
-        (hxFuncGetName .  idxTermMap $ r))
+      if s >= nV && -- Note: if s is a function, r must be a function
+        ((tmfuncGetName . getTMFunc $ s)  /=
+        (tmfuncGetName .  getTMFunc $ r))
       then throwNoUnifierException r $ "Unifiable: homogenous check failed:"
            ++ show s ++ " in equivalence class  "++ show r ++ "."
       else do
-        -- Apply finish to fathers of s.
-        ordSub2 <-
-          foldM (finish data1 nVar idxTermMap parMap) ordSub1 $ (VB.!) parMap s
-        -- Process equivalence relation.
-        stackOut <- foldM (procLink eqCls1) stackS =<< VBM.read linkMap1 s
-        -- Termreduction/variable elimination for s and r
-        -- if s is a function, r must be a function
+        -- Apply finish to fathers of s:
+        ordSubOut <-
+          foldM (finish data1 nV getTMFunc parMap) ordSubIn $ (VB.!) parMap s
+        -- Process equivalence relation:
+        stackOut <- foldM (procLink eqCls1) stackS =<< VBM.unsafeRead linkMap s
+        -- Termreduction/variable elimination for s and r.
         if s == r
         -- r musn't be set Finished here
-        then procStack data1 stackOut ordSub2
+        then procStack data1 stackOut ordSubOut
         -- s is fun -> create equi relation in coresponding sons of s and r
-        else if s >= nVar then do
-          let sonPairS = uncurry zip . both (hxFuncGetSonS . idxTermMap) $ (s,r)
-          mapM_ (setLink linkMap1) sonPairS
-          VM.write finMap1 s True 
-          procStack data1 stackOut ordSub2
-          -- s is var; add s to ordSub
         else do
-          VM.write finMap1 s True  
-          procStack data1 stackOut ((s,r):ordSub2)
-    -- Process s and call procStack for new stack content.
-    -- process link of s, add r to eqCls and linked Node to Stack 
+          VM.unsafeWrite finMap1 s True 
+          if s >= nV then do
+            let sonPairS = uncurry zip . both (tmfuncGetSonS . getTMFunc) $ (s,r)
+            mapM_ (setLink linkMap) sonPairS
+            procStack data1 stackOut ordSubOut
+            -- s is var; add s to ordSub
+          else do
+           -- mark s as finished and call procStack for new stack content.
+            procStack data1 stackOut ((s,r):ordSubOut)
+    -- process t, which is a link of s, adds t to stack if not already in class
     procLink :: forall s . VM.MVector s Int -> [Int] -> Int -> ST s [Int]
-    procLink eqCls2 stackS link = do -- todo eqCls 2 umbenennen
-      linkFin <- (VM.read) eqCls2 link
-      if r == linkFin
+    procLink eqCls1 stackS t = do
+      tRep <- (VM.unsafeRead) eqCls1 t
+      if r == tRep
       then return stackS -- no update
       else do
-        setEqClsAndCheck eqCls2 link r
-        return $ ((link:stackS))
+        setEqClsAndCheck eqCls1 t r
+        return $ ((t:stackS))
 
 -- parentMap contains indices for parent nodes in dag
 getParentMap :: TermMap -> Int -> VB.Vector [Int]
-getParentMap termMap nVar = ST.runST $ do
-  pMapM <- VBM.replicate (nVar + VB.length termMap) []
+getParentMap termMap nV = ST.runST $ do
+  pMapM <- VBM.replicate (nV + VB.length termMap) []
   VB.imapM_ (aux pMapM) termMap
   VB.unsafeFreeze pMapM  
   where
     -- aux :: forall s . VBM.MVector s [Int] -> Int -> XTerm -> ST.ST s ()
-    aux pNodes idx (HXFunc _ sonS) =
-      mapM_ (VBM.modify pNodes (idx+nVar:)) sonS
+    aux pNodes idx (TMFunc _ sonS) =
+      mapM_ (VBM.unsafeModify pNodes (idx+nV:)) sonS
 
 
 -- ****************************************************************************
@@ -217,12 +216,12 @@ getParentMap termMap nVar = ST.runST $ do
 -- updates eqCls if new Class is set
 setEqClsAndCheck :: forall s . VM.MVector s Int -> Int -> Int -> ST s ()
 setEqClsAndCheck eqCls idx eqClsIn = do
-  idxEq <- (VM.read) eqCls idx
+  idxEq <- (VM.unsafeRead) eqCls idx
   CC.when (idxEq >= 0) $
     throwNoUnifierException idx
       "setEqClsAndCheck: no unificator: Pointer is not Null"
   -- new eqCls is added for node
-  VM.write eqCls idx eqClsIn
+  VM.unsafeWrite eqCls idx eqClsIn
   return $ ()
 
 -- set equivalence relation between two nodes k1 k2
@@ -236,7 +235,7 @@ setLink linkMap (k1, k2) = do {aux k1 k2; aux k2 k1; return ()} -- todo no self 
 -- Returns indices of root nodes and termMap.
 -- termTap Represent DAG-Function nodes with Func Number and Son indices.
 makeTermMap :: Int -> ITerm -> ITerm -> (Int, Int, TermMap)
-makeTermMap  nVar termA termB = ST.runST $ do
+makeTermMap  nV termA termB = ST.runST $ do
   stTermNr <- newSTRef 0
   let nTerm = (cntFunc termB) + (cntFunc termA)
   termMap <- VBM.new nTerm
@@ -253,26 +252,37 @@ makeTermMap  nVar termA termB = ST.runST $ do
     -- Assigns reference numbers for Termmap to single ITerm
     -- and returns the number assigned to the ITerm.
     getIdx ::
-      forall s . VBM.MVector s HXFunc -> STRef s Int -> ITerm -> ST s Int
-    getIdx _ _ (IVar varNum) = return varNum
+      forall s . VBM.MVector s TMFunc -> STRef s Int -> ITerm -> ST s Int
+    getIdx _ _ (IVar varNum) | 0 <= varNum && varNum < nV = return varNum
+                             | otherwise = error "varnum out of range"
     getIdx termMap stTermNr (IFunc funNum sonS) = do
       -- call getIdx on parameters to get all son indices
       sonNum <- mapM (getIdx termMap stTermNr)  sonS
       thisNum <- readSTRef stTermNr
-      writeSTRef stTermNr (thisNum+1)        
-      VBM.write termMap thisNum (HXFunc funNum sonNum)
-      return (thisNum+nVar)      
+      writeSTRef stTermNr (thisNum+1) 
+      VBM.unsafeWrite termMap thisNum (TMFunc funNum sonNum)
+      return (thisNum+nV)      
 
 
 -- ****************************************************************************
 
-ixNosToIVNos :: IXNonOrdSub -> INonOrdSub
-ixNosToIVNos (IXNonOrdSub nVar ixNos) = ST.runST $ do
+ixOsToIOs :: IURes -> IOs
+ixOsToIOs (IURes nVar ixNos _ termMap) = map (second aux) ixNos
+  where
+    getTMFunc idx = (VB.!) termMap $ idx - nVar
+    aux :: Int -> ITerm
+    aux termIdx =
+      case (termIdx < nVar, getTMFunc termIdx) of
+        (True,_) -> (IVar termIdx)
+        (False, (TMFunc name sonS)) -> IFunc name $ map aux sonS
+
+ixNosToINos :: IXNos -> INos
+ixNosToINos (IXNos nV ixNos) = ST.runST $ do
   nosM <- VBM.new $ VB.length ixNos
   -- iterates first over IXFunc entries of the ixNos Vector:
-  mapM_ (aux nosM) [nVar..(VB.length ixNos)-1]
-  mapM_ (aux nosM) [0..nVar]
-  VB.unsafeFreeze $ VBM.take nVar nosM
+  mapM_ (aux nosM) [nV..(VB.length ixNos)-1]
+  mapM_ (aux nosM) [0..nV]
+  VB.unsafeFreeze $ VBM.take nV nosM
   where
     aux :: forall s . VBM.MVector s ITerm -> Int -> ST s ()
     aux nosM idx = case ixNos VB.! idx of
@@ -285,50 +295,48 @@ ixNosToIVNos (IXNonOrdSub nVar ixNos) = ST.runST $ do
         store iterm = VBM.unsafeWrite nosM idx iterm
         getRef nref = VBM.unsafeRead nosM nref
       
-iApply :: VB.Vector ITerm -> ITerm -> ITerm
+iApply :: INos -> ITerm -> ITerm
 iApply subV (IVar varNum) = (VB.!) subV varNum
 iApply subV (IFunc funNum sonS) = IFunc funNum $ map (iApply subV) sonS
 
--- called for result of iUnify
-iPostProcess :: HXOrdSub -> IXNonOrdSub
-iPostProcess (HXOrdSub nVar _ eqCls termMap) = ST.runST $ do
-  refMap <- VBM.replicate (nVar + VB.length termMap) (IXRef (-1)) --init
-  mapM_ (addRefVar refMap) [0..nVar-1]
-  VB.unsafeFreeze refMap >>= return . IXNonOrdSub nVar 
-  where
-    idxTermMap :: Int -> HXFunc
-    idxTermMap idx = (VB.!) termMap $ idx - nVar
-    -- adds node to RefMap, recursive Calls for Nodes in Subtitution
-    addRefVar :: forall s . VBM.MVector s IXTerm -> Int -> ST s ()
-    addRefVar refMapIn idx = do
-      -- check if alredy in RefMap
-      CC.whenM (VBM.read refMapIn idx >>= return . (== IXRef (-1))) $
-        if rep >= nVar
-        -- Adds reference from Var to Func, then calls addref for Func.                  
-        then do VBM.write refMapIn idx (IXRef rep)
-                addRefFunc refMapIn rep
-        -- Var is subtituted by itself or another free Var                
-        else VBM.write refMapIn idx (IXVar rep)
-      where rep = (V.!) eqCls idx
-    addRefFunc :: forall s . VBM.MVector s IXTerm -> Int -> ST s()
-    addRefFunc refMapIn idx = do
-      if idx < nVar
-      then (addRefVar refMapIn idx)
-      else do
-        CC.whenM (VBM.read refMapIn idx >>= return . (== IXRef (-1))) $ do
-          let (HXFunc name sonS) = idxTermMap idx
-          -- calls addRefFunc for sons of Fun before adding reference for Fun
-          mapM_ (addRefFunc refMapIn) sonS
-          mapM (aux) sonS >>= (\y -> VBM.write refMapIn idx (IXFunc name y))
-      where
-        aux sonNum =
-          if sonNum < nVar
-          then VBM.read refMapIn sonNum
-          else return (IXRef sonNum)
 
 -- ****************************************************************************
-iEquiv :: IXNonOrdSub -> ITerm -> ITerm -> Bool
-iEquiv (IXNonOrdSub _ refMap) termA termB = comp termA termB
+
+-- called for result of iUnify
+iPostProcess :: IURes -> IXNos
+iPostProcess (IURes nV _ eqCls termMap) = ST.runST $ do
+  ixNos <- VBM.replicate (nV + VB.length termMap) (IXRef (-1)) --init
+  mapM_ (addRefNode ixNos) [0..nV-1]
+  VB.unsafeFreeze ixNos >>= return . IXNos nV 
+  where
+    getTMFunc :: Int -> TMFunc
+    getTMFunc idx = (VB.!) termMap $ idx - nV
+    addRefNode :: forall s . VBM.MVector s IXTerm -> Int -> ST s()
+    addRefNode ixNosIn idx = do
+      -- check if already in ixNos
+      CC.whenM (VBM.unsafeRead ixNosIn idx >>= return . (== IXRef (-1))) $
+        if idx >= nV then do
+          let (TMFunc name sonS) = getTMFunc idx
+          -- calls addRefNode for sons of Fun before calculating new sons list
+          mapM_ (addRefNode ixNosIn) sonS
+          mapM aux sonS >>= (\y -> VBM.unsafeWrite ixNosIn idx (IXFunc name y))
+        else if rep >= nV then do
+          -- Adds reference from Var to Func, then calls addref for Func.                  
+          VBM.unsafeWrite ixNosIn idx (IXRef rep)
+          addRefNode ixNosIn rep
+        else
+          -- Var is subtituted by itself or another free Var                          
+          VBM.unsafeWrite ixNosIn idx (IXVar rep)
+      where
+        rep = (V.!) eqCls idx
+        aux sonNum =
+          if sonNum < nV
+          then VBM.unsafeRead ixNosIn sonNum
+          else return (IXRef sonNum)
+
+-- ****************************************************************************
+iEquiv :: IXNos -> ITerm -> ITerm -> Bool
+iEquiv (IXNos _ ixNos) termA termB = comp termA termB
   where
     -- compare sons if function numbers are equal, works for ITerm and IXTerm
     -- checkSon :: (a -> a -> Bool) -> 
@@ -336,14 +344,14 @@ iEquiv (IXNonOrdSub _ refMap) termA termB = comp termA termB
       (noA == noB) && (and $ zipWith fun sonA sonB)
     comp :: ITerm -> ITerm -> Bool
     comp (IFunc noA sonA) (IFunc noB sonB) = checkSon comp noA sonA noB sonB
-    comp (IVar noA) bIn = xComp ((VB.!) refMap noA) bIn
+    comp (IVar noA) bIn = xComp ((VB.!) ixNos noA) bIn
     comp aIn bIn@(IVar _) = comp bIn aIn
     
     xComp :: IXTerm -> ITerm -> Bool 
-    xComp aIn (IVar noB) = xCompX aIn $ (VB.!) refMap noB
+    xComp aIn (IVar noB) = xCompX aIn $ (VB.!) ixNos noB
     xComp (IXVar _) (IFunc _ _) = False
     xComp (IXFunc noA sonA) (IFunc noB sonB) = checkSon xComp noA sonA noB sonB
-    xComp (IXRef noX) bIn = xComp ((VB.!) refMap noX) bIn
+    xComp (IXRef noX) bIn = xComp ((VB.!) ixNos noX) bIn
     
     xCompX :: IXTerm -> IXTerm -> Bool
     xCompX (IXVar noA) (IXVar noB) = (noA == noB)
@@ -353,25 +361,26 @@ iEquiv (IXNonOrdSub _ refMap) termA termB = comp termA termB
     xCompX (IXRef noA) (IXRef noB) =
       if noA == noB
       then True
-      else uncurry xCompX . both (refMap VB.!) $ (noA,noB)
-    xCompX (IXRef noA) bIn = xCompX ((VB.!) refMap noA) bIn
-    xCompX aIn (IXRef noB) = xCompX aIn $ (VB.!) refMap noB     
+      else uncurry xCompX . both (ixNos VB.!) $ (noA,noB)
+    xCompX (IXRef noA) bIn = xCompX ((VB.!) ixNos noA) bIn
+    xCompX aIn (IXRef noB) = xCompX aIn $ (VB.!) ixNos noB     
 
 
 -- ****************************************************************************
 -- Utilities
 -- ****************************************************************************
+-- todo rauswerfen
 -- Generating Graphviz Dot File contents to display DAG.
 makeDot :: Int -> ITerm -> ITerm -> String
-makeDot nVar termA termB  =
+makeDot nV termA termB  =
   strHead ++ (concat.VB.toList.VB.imap (makeDotNode) .
-              (VB.++) (VB.replicate nVar (HXFunc 0 [])) .
-              thd3 . makeTermMap nVar termA $ termB) ++ "}"
+              (VB.++) (VB.replicate nV (TMFunc 0 [])) .
+              thd3 . makeTermMap nV termA $ termB) ++ "}"
   where
     strHead = "digraph G {\n"
-    makeDotNode :: Int -> HXFunc -> String
-    makeDotNode idx (HXFunc name sonS) =
-      if idx < nVar
+    makeDotNode :: Int -> TMFunc -> String
+    makeDotNode idx (TMFunc name sonS) =
+      if idx < nV
       then num ++ " [label=\"" ++ num ++ ":" ++ show idx ++ "\"]\n\n"
       else num ++ " [label=\"" ++ num ++ ":" ++ show (toEnum' . ((-1) *) $ name) ++
            "\"]\n"  ++ (concat $ zipWith aux [0..] sonS) ++ "\n"
@@ -384,8 +393,8 @@ makeDot nVar termA termB  =
           "[label=\"" ++ show sonIdx ++ "\"]\n"
 
 
-instance Show IXNonOrdSub where
-  show (IXNonOrdSub _ vec) = concatMap (\y -> show y ++ "\n") $ VB.toList vec
+instance Show IXNos where
+  show (IXNos _ vec) = concatMap (\y -> show y ++ "\n") $ VB.toList vec
 
 
   

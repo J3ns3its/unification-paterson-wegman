@@ -5,12 +5,9 @@ import Criterion.Main
 import Data.Tuple.Extra(both, second, uncurry3)
 -- import Control.Monad
 import Data.Either.Combinators
--- import qualified Data.IntMap.Strict as IntMap -- testing only
--- import qualified Data.HashMap.Strict as HMap  -- testing only
-import qualified Data.Vector                 as VB
+-- import qualified Data.Vector                 as VB
 
 import IUnify
-import UTerm
 import ExampleUTerm
 import TestCases
 import Unify
@@ -30,8 +27,8 @@ main = do
 --      let task = both sTermToUTerm $ getTestCase 0
 --      putStrLn . show . mapRight (map $ second uTermToSTerm) . uncurry utUnify $ task
 
-      let task@(nVar,termA,termB) = getTestCaseI 0
-      putStrLn . show . runPW $ task      
+      let task = getTestCaseN 2 100000
+      putStrLn . show . isRight . sUnify $ task      
 --      putStrLn . uncurry3 makeDot $ task
     _ ->  defaultMain [
             bgroupAux "Imakedag" dagInfoT nList,
@@ -50,15 +47,17 @@ main = do
             ]
         where
           task = getTestCaseN 0
-          utSub = (mapRight (map $ second uTermToSTerm) .
-                   uncurry utUnify . both sTermToUTerm . task)
+          utSub = sUnify . task
           tesSub = (unify . (\y -> [y]) . task)
           taskI = getTestCaseIN 4
           dagInfoT = uncurry3 makeTermMap . taskI
-          ordSub = uncurry3 iunify . taskI
-          nonordSub = mapRight iPostProcess . uncurry3 iunify . taskI
+          ordSub = uncurry3 iUnify . taskI
+          nonordSub = mapRight iPostProcess . uncurry3 iUnify . taskI
           resCheck = runPW . taskI
-          nList = [10,18,32,56,100,178,316,562,1000,1155,1334,1540,1778,2054,2371,2738,3162,3651,4217,4870,5623,6494,7499,8660,10000]-- [10,100,1000,10000,100000]
+          nList = [0.. 10]
+            --[10,18,32,56,100,178,316,562,1000,1778,3162,5623,10000]
+
+            -- [10,18,32,56,100,178,316,562,1000,1155,1334,1540,1778,2054,2371,2738,3162,3651,4217,4870,5623,6494,7499,8660,10000]            
 
           utList = [1..30]
 
@@ -67,8 +66,8 @@ bgroupEnvTestCase ::Int -> [Int] -> Benchmark
 bgroupEnvTestCase tstNo nList =
   bgroup ("TC" ++ show tstNo) [
     bgroupEnv "runMkDag" id runMkDag            tstNo nList,
-    bgroupEnv "runUnify" id (uncurry3 iunify)   tstNo nList,
-    bgroupEnv "runPP"  (uncurry3 iunify)
+    bgroupEnv "runUnify" id (uncurry3 iUnify)   tstNo nList,
+    bgroupEnv "runPP"  (uncurry3 iUnify)
                        (mapRight iPostProcess)  tstNo nList,
     bgroupEquiv                                 tstNo nList,
     bgroupEnv "runPW"    id runPW               tstNo nList
@@ -87,11 +86,11 @@ bgroupEquiv :: Int -> [Int] -> Benchmark
 bgroupEquiv tstNo nList =
   bgroup "runEquiv" $ map (\n -> env (envEquiv n) (aux n)) nList
   where
-    envEquiv :: Int -> IO(ITask, Either String IXNonOrdSub)
+    envEquiv :: Int -> IO(ITask, Either String IXNos)
     envEquiv n = do
       let task = getTestCaseIN tstNo n
-      return (task, mapRight iPostProcess . uncurry3 iunify $ task)
-    aux ::  Int -> ((ITask, Either String IXNonOrdSub) -> Benchmark)
+      return (task, mapRight iPostProcess . uncurry3 iUnify $ task)
+    aux ::  Int -> ((ITask, Either String IXNos) -> Benchmark)
     aux n ~((_, termA, termB), subs) =
       bench (show tstNo ++ "_" ++ show n) $ nf (mapRight (\s -> iEquiv s termA termB)) subs
      
@@ -99,14 +98,6 @@ bgroupEquiv tstNo nList =
 -- the function is applied to testCases the size of different n
 bgroupAux :: NFData a => String -> (Int -> a) -> [Int] -> Benchmark
 bgroupAux name fun nList =
-  bgroup name $ map aux nList
-  where
-    aux ::  Int -> Benchmark
-    aux n = bench (show n) $ nf fun n
-
-
-bgroupAux' :: NFData a => String -> (Int -> a) -> [Int] -> Benchmark
-bgroupAux' name fun nList =
   bgroup name $ map aux nList
   where
     aux ::  Int -> Benchmark
@@ -148,7 +139,7 @@ doTestEx str shouldRes task = do
 
 doUTestEx :: String -> Bool -> (STerm,STerm) -> IO()
 doUTestEx str shouldRes task = do
-  let testSucess = case shouldRes == (isRight . uncurry utUnify . both sTermToUTerm $ task) of
+  let testSucess = case shouldRes == (isRight . sUnify $ task) of
         True -> "Test Successful"
         False -> "Test Failed"
   putStrLn $ "Regtest " ++ str ++ " : " ++ testSucess  
@@ -157,10 +148,10 @@ doUTestEx str shouldRes task = do
 runMkDag :: ITask -> (Int, Int, TermMap)
 runMkDag = uncurry3 makeTermMap
 
-runPW :: ITask -> Either String IXNonOrdSub
+runPW :: ITask -> Either String IXNos
 runPW task@(_, termA, termB) = either Left doCheck $ sub
   where   
-    sub = mapRight iPostProcess . uncurry3 iunify $ task 
+    sub = mapRight iPostProcess . uncurry3 iUnify $ task 
     doCheck s =
       if iEquiv s termA termB
       then Right s
