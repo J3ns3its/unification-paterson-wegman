@@ -54,7 +54,7 @@ main = do
           ordSub = uncurry3 iUnify . taskI
           nonordSub = mapRight iPostProcess . uncurry3 iUnify . taskI
           resCheck = runPW . taskI
-          nList = [0.. 10]
+          nList = [10000,100000,1000000]
             --[10,18,32,56,100,178,316,562,1000,1778,3162,5623,10000]
 
             -- [10,18,32,56,100,178,316,562,1000,1155,1334,1540,1778,2054,2371,2738,3162,3651,4217,4870,5623,6494,7499,8660,10000]            

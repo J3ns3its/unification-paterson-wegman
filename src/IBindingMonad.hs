@@ -44,7 +44,6 @@ makeInversSymbolMap (_, symMap, _, _) = (vec VB.!)
       mapM_ (\(s, i) -> VBM.unsafeWrite vecM i s) $ Map.toList symMap
       VB.unsafeFreeze vecM
  
-
 getVarNo :: (Show v,Ord v) => v -> (IBindingMonad s v) Int
 getVarNo varName = state $ \s@(nextSymNo, symMap, nextVarNo, varMap) ->
   case Map.insertLookupWithKey (\_ _ oldV -> oldV) varName nextVarNo varMap of

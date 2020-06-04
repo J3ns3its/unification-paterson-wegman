@@ -26,7 +26,7 @@ cross (f, g) (x, y) = (f x, g y)
 data UTerm t s v 
     = UVar !v
     | UTerm !s (t (UTerm t s v))
-  deriving ( Generic1)
+  deriving (Generic1)
 
 class (Foldable t, -- required for toList
        Eq s, Ord s, Show s, -- Identifier for Function

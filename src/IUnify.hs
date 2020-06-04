@@ -5,14 +5,14 @@ module IUnify (
   iUnify,
   iPostProcess,
   iEquiv,  
-  ixNosToINos,  
+  ixNosToINos,
+  ixOsToIOs,
   iApply,
 --tests todo rauswerfen
   makeDot,
   makeTermMap,  
   TermMap,
-  IXNos,
-  ixOsToIOs
+  IXNos
 --  IURes,    
 --  ixNosToINos
   ) where
@@ -226,7 +226,8 @@ setEqClsAndCheck eqCls idx eqClsIn = do
 
 -- set equivalence relation between two nodes k1 k2
 setLink :: forall s .  VBM.MVector s [Int] -> (Int, Int) -> ST s () 
-setLink linkMap (k1, k2) = do {aux k1 k2; aux k2 k1; return ()} -- todo no self reference 
+setLink linkMap (k1, k2) | k1 == k2 = return ()
+                         | otherwise = do {aux k1 k2; aux k2 k1; return ()}
   where
     aux k1' k2' = VBM.modify linkMap (k2':) k1'-- adds edge in node 1 to node 2
 
@@ -275,25 +276,40 @@ ixOsToIOs (IURes nVar ixNos _ termMap) = map (second aux) ixNos
       case (termIdx < nVar, getTMFunc termIdx) of
         (True,_) -> (IVar termIdx)
         (False, (TMFunc name sonS)) -> IFunc name $ map aux sonS
-
+        
 ixNosToINos :: IXNos -> INos
 ixNosToINos (IXNos nV ixNos) = ST.runST $ do
-  nosM <- VBM.new $ VB.length ixNos
+  nosM <- VBM.replicate (VB.length ixNos) unused
   -- iterates first over IXFunc entries of the ixNos Vector:
-  mapM_ (aux nosM) [nV..(VB.length ixNos)-1]
-  mapM_ (aux nosM) [0..nV]
-  VB.unsafeFreeze $ VBM.take nV nosM
+  mapM_ (auxF nosM) [nV..(VB.length ixNos)-1]
+  VB.generateM nV (auxV nosM)
   where
-    aux :: forall s . VBM.MVector s ITerm -> Int -> ST s ()
-    aux nosM idx = case ixNos VB.! idx of
-      (IXVar nv)   -> store (IVar nv) -- free variable
-      (IXRef nref) -> CC.when (nref /= -1) $ getRef nref >>= store -- bound variable
-      (IXFunc s childs) -> -- childs: IXVar (free variable) or IXRef
-        mapM (\c -> case c of { IXVar nv -> return $ IVar nv;
-                                IXRef nref -> getRef nref}) childs >>= store . (IFunc s)
+    unused = (IVar (-1))
+    -- process variable entry
+    auxV :: forall s . VBM.MVector s ITerm -> Int -> ST s (ITerm)
+    auxV nosM idx = case ixNos VB.! idx of
+      (IXVar nv)   -> return (IVar nv)         -- free variable
+      (IXRef nref) -> VBM.unsafeRead nosM nref -- bound variable
+     
+    -- process function entry
+    auxF :: forall s . VBM.MVector s ITerm -> Int -> ST s ()
+    auxF nosM idx = do
+      case ixNos VB.! idx of
+        (IXFunc s childs) -> do -- childs: IXVar (free variable) or IXRef
+          entry <- VBM.unsafeRead nosM idx
+          CC.when (entry == unused) $
+            mapM (\c -> case c of { IXVar nv -> return $ IVar nv;
+                                    IXRef nref -> getRef nref}) childs
+            >>= store . (IFunc s)
+        _ -> return () -- unused entry
       where
         store iterm = VBM.unsafeWrite nosM idx iterm
-        getRef nref = VBM.unsafeRead nosM nref
+        getRef nref = do
+          entry <- VBM.unsafeRead nosM nref
+          if entry /= unused then
+            return entry -- was already calculated
+          else -- found forward reference (is very rare):
+            auxF nosM nref >> VBM.unsafeRead nosM nref
       
 iApply :: INos -> ITerm -> ITerm
 iApply subV (IVar varNum) = (VB.!) subV varNum
