@@ -3,7 +3,7 @@ import Control.DeepSeq
 import System.Environment (getArgs)
 import Criterion.Main
 import Data.Tuple.Extra(both, second, uncurry3)
--- import Control.Monad
+import Data.Maybe(isJust)
 import Data.Either.Combinators
 -- import qualified Data.Vector                 as VB
 
@@ -23,20 +23,17 @@ main = do
     ["regtest"] -> regTest
     
     ["dbg"] -> do
-
---      let task = both sTermToUTerm $ getTestCase 0
---      putStrLn . show . mapRight (map $ second uTermToSTerm) . uncurry utUnify $ task
-
-      let task = getTestCaseN 2 100000
-      putStrLn . show . isRight . sUnify $ task      
+      let task = getTestCaseIN 2 1000000 
+      putStrLn . show . isRight .runPW $ task      
+--      putStrLn . show . isRight . sUnify $ task
 --      putStrLn . uncurry3 makeDot $ task
     _ ->  defaultMain [
             bgroupAux "Imakedag" dagInfoT nList,
             bgroupAux "Iordered sub" ordSub nList,
             bgroupAux "Inonordered sub" nonordSub nList,
             bgroupAux "IresCheck" resCheck nList,
-            bgroupAux "UTpps" utSub utList,
-            bgroupAux "UTtesUnify" tesSub utList,
+            bgroupAux "TC2/UTpps" utSub utList,
+            bgroupAux "TC2/UTtesUnify" tesSub utList,
             bgroupEnvTestCase 0 nList,
             bgroupEnvTestCase 1 nList,
             bgroupEnvTestCase 2 nList,
@@ -46,20 +43,20 @@ main = do
             bgroupEnvTestCase 6 nList
             ]
         where
-          task = getTestCaseN 0
-          utSub = sUnify . task
-          tesSub = (unify . (\y -> [y]) . task)
+          task = getTestCaseN 2
+          utSub = isRight . sUnify . task
+          tesSub = isJust . (unify . (\y -> [y]) . task)
           taskI = getTestCaseIN 4
           dagInfoT = uncurry3 makeTermMap . taskI
           ordSub = uncurry3 iUnify . taskI
           nonordSub = mapRight iPostProcess . uncurry3 iUnify . taskI
           resCheck = runPW . taskI
-          nList = [10000,100000,1000000]
-            --[10,18,32,56,100,178,316,562,1000,1778,3162,5623,10000]
+          nList = [10,18,32,56,100,178,316,562,1000,1155,1334,1540,1778,2054,2371,2738,3162,3651,4217,4870,5623,6494,7499,8660,10000]            
 
-            -- [10,18,32,56,100,178,316,562,1000,1155,1334,1540,1778,2054,2371,2738,3162,3651,4217,4870,5623,6494,7499,8660,10000]            
+ -- [10,18,32,56,100,178,316,562,1000,1778,3162,5623,10000,17783,31623,56234,100000,177828,316228,562341,1000000]
 
-          utList = [1..30]
+--177828,316228,562341,1000000
+          utList = [0..30]
 
 -- ****************************************************************************
 bgroupEnvTestCase ::Int -> [Int] -> Benchmark

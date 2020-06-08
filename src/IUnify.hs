@@ -13,8 +13,7 @@ module IUnify (
   makeTermMap,  
   TermMap,
   IXNos
---  IURes,    
---  ixNosToINos
+--  IURes
   ) where
 
 import GHC.Generics (Generic)  -- required for deriving NFData
@@ -61,10 +60,13 @@ type IXOs = [({-varNo-}Int, {-var & termNo-} Int)]
 
 -- 0 to nV -1 Entries either Cotain IXVar or IXRef
 -- Ref of ITerm refers to Vector index of A IXFunc starting at nV
--- IXFunc Paramters are either IXVar (only for free variables) or IXRef, never IXFunc
+-- IXFunc Paramters are either IXVar (only for free var) or IXRef, never IXFunc
 data IXNos = IXNos Int (VB.Vector IXTerm)
   deriving (Eq, Generic)
 instance NFData IXNos
+
+instance Show IXNos where
+  show (IXNos _ vec) = concatMap (\y -> show y ++ "\n") $ VB.toList vec
 
 data IXTerm = IXVar Int -- ITerm Value
             | IXRef Int -- IXNos reference Value
@@ -155,7 +157,6 @@ finish data0@(eqCls0, finMap0, _) nV getTMFunc
       <* (VM.unsafeWrite finMap0 r True)
       >>= return 
   where
-       
     procStack :: forall s . (VM.MVector s Int, VM.MVector s Bool,
                  VBM.MVector s [Int]) -> [Int] -> IXOs -> ST s IXOs
     procStack _ [] ordSubIn = return $ ordSubIn
@@ -180,7 +181,8 @@ finish data0@(eqCls0, finMap0, _) nV getTMFunc
         else do
           VM.unsafeWrite finMap1 s True 
           if s >= nV then do
-            let sonPairS = uncurry zip . both (tmfuncGetSonS . getTMFunc) $ (s,r)
+            let sonPairS =
+                  uncurry zip . both (tmfuncGetSonS . getTMFunc) $ (s,r)
             mapM_ (setLink linkMap) sonPairS
             procStack data1 stackOut ordSubOut
             -- s is var; add s to ordSub
@@ -373,7 +375,8 @@ iEquiv (IXNos _ ixNos) termA termB = comp termA termB
     xCompX (IXVar noA) (IXVar noB) = (noA == noB)
     xCompX (IXVar _) _ = False
     xCompX _ (IXVar _) = False
-    xCompX (IXFunc noA sonA) (IXFunc noB sonB) = checkSon xCompX noA sonA noB sonB    
+    xCompX (IXFunc noA sonA) (IXFunc noB sonB) =
+      checkSon xCompX noA sonA noB sonB    
     xCompX (IXRef noA) (IXRef noB) =
       if noA == noB
       then True
@@ -407,10 +410,6 @@ makeDot nV termA termB  =
         aux :: Int -> Int -> String
         aux sonIdx sonNum = num ++ " -> " ++ show sonNum ++
           "[label=\"" ++ show sonIdx ++ "\"]\n"
-
-
-instance Show IXNos where
-  show (IXNos _ vec) = concatMap (\y -> show y ++ "\n") $ VB.toList vec
 
 
   

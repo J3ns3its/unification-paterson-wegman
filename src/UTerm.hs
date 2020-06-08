@@ -1,5 +1,7 @@
 {-# LANGUAGE MultiParamTypeClasses, DeriveGeneric #-}
-{-# LANGUAGE TypeSynonymInstances, FlexibleInstances #-} -- enable String as argument to instance Unifiable.. String.
+-- enable String as argument to instance Unifiable.. String.
+{-# LANGUAGE TypeSynonymInstances, FlexibleInstances #-}
+
 module UTerm (
   UTerm(..),
   Unifiable(..),
@@ -56,7 +58,9 @@ utUnify termA termB =
       invSymMap = makeInversSymbolMap bindState
       invVarMap = makeInversVarMap bindState
   in mapRight
-     (zip (map invVarMap [0..]). (map (iTermToUTerm (invSymMap,invVarMap))) . toList  . ixNosToINos . iPostProcess) . iUnify (ibs_nV bindState) iTermA $ iTermB
+     (zip (map invVarMap [0..]). (map (iTermToUTerm (invSymMap,invVarMap))) .
+      toList  . ixNosToINos . iPostProcess) .
+     iUnify (ibs_nV bindState) iTermA $ iTermB
 
 utUnifyOs :: (Unifiable t s v) => UTerm t s v -> UTerm t s v
            -> Either String (UTOs t s v)
@@ -69,7 +73,8 @@ utUnifyOs termA termB =
       invSymMap = makeInversSymbolMap bindState
       invVarMap = makeInversVarMap bindState
   in mapRight
-     (map (cross (invVarMap, iTermToUTerm (invSymMap,invVarMap))) . ixOsToIOs) . iUnify (ibs_nV bindState) iTermA $ iTermB
+     (map (cross (invVarMap, iTermToUTerm (invSymMap,invVarMap))) . ixOsToIOs) .
+     iUnify (ibs_nV bindState) iTermA $ iTermB
 
      
 uTermToITerm :: (Unifiable t s v) => (UTerm t s v)
