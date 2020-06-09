@@ -23,8 +23,12 @@ main = do
     ["regtest"] -> regTest
     
     ["dbg"] -> do
-      let task = getTestCaseIN 2 1000000 
-      putStrLn . show . isRight .runPW $ task      
+
+      let task@(_,termA,termB) = getTestCaseI 0
+      let [a,b,c,d] = map (negate . fromEnum) "ABCD"      
+      let termC = (IFunc a [IFunc b [IVar 0], IFunc c [IFunc d [IVar 3, IVar 4], IVar 0]])
+      putStrLn . show . mapRight (\y -> iEquiv y termA termC) . mapRight iPostProcess . uncurry3 iUnify $ task
+
 --      putStrLn . show . isRight . sUnify $ task
 --      putStrLn . uncurry3 makeDot $ task
     _ ->  defaultMain [

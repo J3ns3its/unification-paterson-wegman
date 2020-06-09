@@ -158,7 +158,7 @@ getTestCaseI no = case no of
   --  2 ->D(3, 4)
   --  3 ->3
   --  4 ->4
-  0 -> (6,(IFunc a [IFunc b [IVar 1], IFunc c [IVar 5, IVar 1]]),
+  0 -> (5,(IFunc a [IFunc b [IVar 1], IFunc c [IVar 0, IVar 1]]),
          (IFunc a [IFunc b [IVar 2],
                     IFunc c [IVar 2, IFunc d [IVar 3, IVar 4]]]))
     where

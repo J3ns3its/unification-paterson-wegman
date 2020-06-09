@@ -37,14 +37,17 @@ import Data.STRef(STRef, newSTRef, readSTRef, writeSTRef)
 -- Types
 -- ****************************************************************************
 
--- Var Int must be in the Range of 0 to n, Func Int is positive Int
-data ITerm = IVar !Int
-           | IFunc !Int [ITerm]
+-- |Algorithm will be more efficient if IVar symbols are consecutive
+-- numbers starting from zero.
+data ITerm = IVar !Int -- ^ Int must be in the range of 0 to nV -1.
+           | IFunc !Int [ITerm] -- ^ Int represents the symbol name.
            deriving (Eq, Show, Generic)
 instance NFData ITerm
 
+-- |ITerm ordered substitution
 type IOs = [(Int, ITerm)]
 
+-- |ITerm non-ordered substitution.
 type INos = VB.Vector ITerm
 
 type TermMap = VB.Vector TMFunc
@@ -102,7 +105,9 @@ throwNoUnifierException idx str =
 -- ****************************************************************************
 -- Boiler plate  
 -- ****************************************************************************
--- core Functions         
+-- core Functions
+-- |Computes MGU for two ITerms. First parmeter nV is the highest variable
+-- symbol number plus one.
 iUnify :: Int -> ITerm -> ITerm -> Either String IURes
 iUnify nV termA termB = 
   let (lft, rgt, termMap) = makeTermMap nV termA termB
@@ -268,7 +273,7 @@ makeTermMap  nV termA termB = ST.runST $ do
 
 
 -- ****************************************************************************
-
+-- |Gets ordered substitution from result of iUnify.
 ixOsToIOs :: IURes -> IOs
 ixOsToIOs (IURes nVar ixNos _ termMap) = map (second aux) ixNos
   where
@@ -278,7 +283,8 @@ ixOsToIOs (IURes nVar ixNos _ termMap) = map (second aux) ixNos
       case (termIdx < nVar, getTMFunc termIdx) of
         (True,_) -> (IVar termIdx)
         (False, (TMFunc name sonS)) -> IFunc name $ map aux sonS
-        
+
+-- |Gets ordered substitution from result of iPostProcess.        
 ixNosToINos :: IXNos -> INos
 ixNosToINos (IXNos nV ixNos) = ST.runST $ do
   nosM <- VBM.replicate (VB.length ixNos) unused
@@ -312,7 +318,8 @@ ixNosToINos (IXNos nV ixNos) = ST.runST $ do
             return entry -- was already calculated
           else -- found forward reference (is very rare):
             auxF nosM nref >> VBM.unsafeRead nosM nref
-      
+
+-- |Applies non-ordered substitution to ITerm.
 iApply :: INos -> ITerm -> ITerm
 iApply subV (IVar varNum) = (VB.!) subV varNum
 iApply subV (IFunc funNum sonS) = IFunc funNum $ map (iApply subV) sonS
@@ -320,7 +327,8 @@ iApply subV (IFunc funNum sonS) = IFunc funNum $ map (iApply subV) sonS
 
 -- ****************************************************************************
 
--- called for result of iUnify
+-- |Computes shared non-ordered substitution. Function is called for result of
+-- iUnify.
 iPostProcess :: IURes -> IXNos
 iPostProcess (IURes nV _ eqCls termMap) = ST.runST $ do
   ixNos <- VBM.replicate (nV + VB.length termMap) (IXRef (-1)) --init
@@ -353,6 +361,7 @@ iPostProcess (IURes nV _ eqCls termMap) = ST.runST $ do
           else return (IXRef sonNum)
 
 -- ****************************************************************************
+-- |Tests, if a given shared non-ordered substitution unifies two ITerms.
 iEquiv :: IXNos -> ITerm -> ITerm -> Bool
 iEquiv (IXNos _ ixNos) termA termB = comp termA termB
   where

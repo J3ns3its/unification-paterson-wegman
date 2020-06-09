@@ -24,29 +24,39 @@ cross (f, g) (x, y) = (f x, g y)
 
 
 -- ****************************************************************************
--- UTerm
+-- | s and v are the types of the function and variable symbol respectivly. 
+-- t is a foldable type containing the function node parameters.
 data UTerm t s v 
-    = UVar !v
-    | UTerm !s (t (UTerm t s v))
+    = UVar !v 
+    | UTerm !s (t (UTerm t s v)) 
   deriving (Generic1)
 
+-- |User must implement instances for the functions 'getChilds', 'getSym' and
+-- 'makeUTerm' to use UTerm.
 class (Foldable t, -- required for toList
        Eq s, Ord s, Show s, -- Identifier for Function
        Eq v, Ord v, Show v) -- Identifier for Variable
       => Unifiable t s v where
-  getChilds :: (UTerm t s v) -> [(UTerm t s v)]
-  getSym    :: (UTerm t s v) -> Either s v
-  makeUTerm   :: (s,[(UTerm t s v)]) -> (UTerm t s v) 
+  getChilds :: (UTerm t s v) -> [(UTerm t s v)]  -- ^ Returns the list of 
+  -- children (parameter) nodes from a UTerm.
+  getSym    :: (UTerm t s v) -> Either s v -- ^ Returns the symbol of a UTerm as
+  -- 'Left' s for a function symbol and 'Right' v for variable symbol.
+  makeUTerm   :: (s,[(UTerm t s v)]) -> (UTerm t s v) -- ^ Constructor of UTerm
+  -- function node
   
 instance Unifiable t s v => Show (UTerm t s v) where 
   show (UVar var) = "UVar" ++ show var
   show (UTerm fun trav) = "UFun" ++ show fun ++ show (toList trav)
 
+-- |UTerm ordered substitution.
 type UTOs t s v  = [(v, UTerm t s v)]
+
+-- |UTerm non-ordered substitution.
 type UTNos t s v = [(v, UTerm t s v)]
 
 
 -- ****************************************************************************
+-- |Computes non-ordered substitution for two UTerms.
 utUnify :: (Unifiable t s v) => UTerm t s v -> UTerm t s v
         -> Either String (UTNos t s v)
 utUnify termA termB =
@@ -62,6 +72,7 @@ utUnify termA termB =
       toList  . ixNosToINos . iPostProcess) .
      iUnify (ibs_nV bindState) iTermA $ iTermB
 
+-- |Computes ordered substitution for two UTerms.
 utUnifyOs :: (Unifiable t s v) => UTerm t s v -> UTerm t s v
            -> Either String (UTOs t s v)
 utUnifyOs termA termB =
