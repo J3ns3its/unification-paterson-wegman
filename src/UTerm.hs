@@ -37,12 +37,13 @@ class (Foldable t, -- required for toList
        Eq s, Ord s, Show s, -- Identifier for Function
        Eq v, Ord v, Show v) -- Identifier for Variable
       => Unifiable t s v where
-  getChilds :: (UTerm t s v) -> [(UTerm t s v)]  -- ^ Returns the list of 
-  -- children (parameter) nodes from a UTerm.
-  getSym    :: (UTerm t s v) -> Either s v -- ^ Returns the symbol of a UTerm as
-  -- 'Left' s for a function symbol and 'Right' v for variable symbol.
-  makeUTerm   :: (s,[(UTerm t s v)]) -> (UTerm t s v) -- ^ Constructor of UTerm
-  -- function node
+-- | Returns the list of children (parameter) nodes from a UTerm.  
+  getChilds :: (UTerm t s v) -> [(UTerm t s v)]
+-- | Returns the symbol of a UTerm as 'Left' s for a function symbol and 'Right'
+-- v for a variable symbol.  
+  getSym    :: (UTerm t s v) -> Either s v
+-- | Constructor of UTerm function node  
+  makeUTerm   :: (s,[(UTerm t s v)]) -> (UTerm t s v) 
   
 instance Unifiable t s v => Show (UTerm t s v) where 
   show (UVar var) = "UVar" ++ show var

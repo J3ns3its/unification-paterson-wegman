@@ -25,9 +25,11 @@ main = do
     ["dbg"] -> do
 
       let task@(_,termA,termB) = getTestCaseI 0
+      putStrLn . show . mapRight iPostProcess . uncurry3 iUnify $ task
+{-      
       let [a,b,c,d] = map (negate . fromEnum) "ABCD"      
       let termC = (IFunc a [IFunc b [IVar 0], IFunc c [IFunc d [IVar 3, IVar 4], IVar 0]])
-      putStrLn . show . mapRight (\y -> iEquiv y termA termC) . mapRight iPostProcess . uncurry3 iUnify $ task
+      putStrLn . show . mapRight (\y -> iEquiv y termA termC) . mapRight iPostProcess . uncurry3 iUnify $ task -}
 
 --      putStrLn . show . isRight . sUnify $ task
 --      putStrLn . uncurry3 makeDot $ task

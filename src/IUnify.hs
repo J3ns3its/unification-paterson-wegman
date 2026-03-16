@@ -106,7 +106,7 @@ throwNoUnifierException idx str =
 -- Boiler plate  
 -- ****************************************************************************
 -- core Functions
--- |Computes MGU for two ITerms. First parmeter nV is the highest variable
+-- |Computes MGU for two ITerms. First parameter nV is the highest variable
 -- symbol number plus one.
 iUnify :: Int -> ITerm -> ITerm -> Either String IURes
 iUnify nV termA termB = 
@@ -298,14 +298,14 @@ ixNosToINos (IXNos nV ixNos) = ST.runST $ do
     auxV nosM idx = case ixNos VB.! idx of
       (IXVar nv)   -> return (IVar nv)         -- free variable
       (IXRef nref) -> VBM.unsafeRead nosM nref -- bound variable
-     
+      _ -> error "assert-will never be executed"
     -- process function entry
     auxF :: forall s . VBM.MVector s ITerm -> Int -> ST s ()
     auxF nosM idx = do
       case ixNos VB.! idx of
         (IXFunc s childs) -> do -- childs: IXVar (free variable) or IXRef
           entry <- VBM.unsafeRead nosM idx
-          CC.when (entry == unused) $
+          CC.when (entry == unused) $ -- missing pattern warning can be ignored
             mapM (\c -> case c of { IXVar nv -> return $ IVar nv;
                                     IXRef nref -> getRef nref}) childs
             >>= store . (IFunc s)
